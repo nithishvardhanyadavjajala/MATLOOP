@@ -1,0 +1,39 @@
+package com.loopora.loopora_backend.dto.response;
+
+import com.loopora.loopora_backend.entity.enums.ConditionGrade;
+import com.loopora.loopora_backend.entity.enums.MaterialCategory;
+import com.loopora.loopora_backend.entity.enums.MaterialStatus;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+
+public record MaterialResponse(
+        Long id,
+        Long supplierId,
+        String supplierName,
+        String supplierOrganization,
+        String title,
+        MaterialCategory category,
+        String description,
+        String composition,
+        String dimensions,
+        BigDecimal quantity,
+        BigDecimal availableQuantity,
+        BigDecimal reservedQuantity,
+        String unit,
+        ConditionGrade conditionGrade,
+        String location,
+        String city,
+        String areaCode,
+        Double latitude,
+        Double longitude,
+        LocalDate availabilityStart,
+        LocalDate availabilityEnd,
+        String pickupTerms,
+        MaterialStatus status,
+        List<MaterialImageResponse> images,
+        long openFlagsCount,
+        Instant createdAt,
+        Instant updatedAt
+) {}

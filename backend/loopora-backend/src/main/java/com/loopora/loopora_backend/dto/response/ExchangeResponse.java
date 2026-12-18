@@ -1,0 +1,40 @@
+package com.loopora.loopora_backend.dto.response;
+
+import com.loopora.loopora_backend.entity.enums.ExchangeStatus;
+import com.loopora.loopora_backend.entity.enums.MaterialCategory;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.util.List;
+
+public record ExchangeResponse(
+        Long id,
+        Long requestId,
+        Long listingId,
+        String listingTitle,
+        MaterialCategory listingCategory,
+        String unit,
+        Long supplierId,
+        String supplierName,
+        String supplierOrganization,
+        Long buyerId,
+        String buyerName,
+        String buyerOrganization,
+        BigDecimal agreedQty,
+        LocalDateTime pickupSlot,
+        String collectionLocation,
+        String scheduleNotes,
+        boolean supplierConfirmed,
+        BigDecimal supplierConfirmedQty,
+        LocalDateTime supplierConfirmedAt,
+        boolean buyerConfirmed,
+        BigDecimal buyerConfirmedQty,
+        LocalDateTime buyerConfirmedAt,
+        BigDecimal verifiedQty,
+        ExchangeStatus status,
+        LocalDateTime completedAt,
+        HandoverProofResponse handoverProof,
+        List<ExchangeVerificationResponse> verifications,
+        Instant createdAt,
+        Instant updatedAt
+) {}

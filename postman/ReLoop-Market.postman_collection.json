@@ -1,0 +1,331 @@
+{
+  "info": {
+    "name": "ReLoop Market API Collection",
+    "description": "Complete end-to-end API collection for ReLoop Market (Auth, Materials, Requests, Negotiations, Exchanges, Handover, Moderation, Verification, Reports, Error Cases).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080/api" },
+    { "key": "supplierToken", "value": "" },
+    { "key": "buyerToken", "value": "" },
+    { "key": "verifierToken", "value": "" },
+    { "key": "listingId", "value": "1" },
+    { "key": "requestId", "value": "1" },
+    { "key": "exchangeId", "value": "1" },
+    { "key": "flagId", "value": "1" }
+  ],
+  "item": [
+    {
+      "name": "1. Authentication",
+      "item": [
+        {
+          "name": "Register Supplier",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Priya Nair\",\n  \"email\": \"priya.supplier@reloop.market\",\n  \"password\": \"Demo@1234\",\n  \"role\": \"SUPPLIER\",\n  \"organizationName\": \"Metro Millworks\",\n  \"businessType\": \"Manufacturer\",\n  \"city\": \"Bengaluru\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Login Supplier (Demo)",
+          "event": [{
+            "listen": "test",
+            "script": { "exec": ["const res = pm.response.json(); if (res.token) pm.collectionVariables.set('supplierToken', res.token);"] }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/auth/login",
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"supplier@reloop.market\",\n  \"password\": \"Demo@1234\"\n}" }
+          }
+        },
+        {
+          "name": "Login Buyer (Demo)",
+          "event": [{
+            "listen": "test",
+            "script": { "exec": ["const res = pm.response.json(); if (res.token) pm.collectionVariables.set('buyerToken', res.token);"] }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/auth/login",
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"buyer@reloop.market\",\n  \"password\": \"Demo@1234\"\n}" }
+          }
+        },
+        {
+          "name": "Login Verifier (Demo)",
+          "event": [{
+            "listen": "test",
+            "script": { "exec": ["const res = pm.response.json(); if (res.token) pm.collectionVariables.set('verifierToken', res.token);"] }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/auth/login",
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"verifier@reloop.market\",\n  \"password\": \"Demo@1234\"\n}" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Material Listings",
+      "item": [
+        {
+          "name": "Create Material Listing (Supplier - 201)",
+          "event": [{
+            "listen": "test",
+            "script": { "exec": ["const res = pm.response.json(); if (res.id) pm.collectionVariables.set('listingId', res.id);"] }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{supplierToken}}" }
+            ],
+            "url": "{{baseUrl}}/material-listings",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Reusable Modular Steel Shelving Frames\",\n  \"category\": \"METAL\",\n  \"description\": \"Clean powder-coated warehouse racks ready for reuse.\",\n  \"composition\": \"Mild Steel Powder-Coated\",\n  \"dimensions\": \"2000mm x 1000mm x 500mm\",\n  \"quantity\": 30,\n  \"unit\": \"units\",\n  \"conditionGrade\": \"LIKE_NEW\",\n  \"location\": \"Peenya Phase II, Dock 4\",\n  \"city\": \"Bengaluru\",\n  \"areaCode\": \"560058\",\n  \"pickupTerms\": \"Forklift loading Mon-Sat 9am-5pm\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Search Material Listings (Filtered)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{buyerToken}}" }],
+            "url": "{{baseUrl}}/material-listings?category=WOOD&condition=NEW_SURPLUS&page=0&size=10"
+          }
+        },
+        {
+          "name": "Get Listing Details",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/material-listings/{{listingId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Requests & Negotiation",
+      "item": [
+        {
+          "name": "Create Material Request (Buyer - 201)",
+          "event": [{
+            "listen": "test",
+            "script": { "exec": ["const res = pm.response.json(); if (res.id) pm.collectionVariables.set('requestId', res.id);"] }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{buyerToken}}" }
+            ],
+            "url": "{{baseUrl}}/material-listings/{{listingId}}/requests",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"requestedQty\": 12,\n  \"proposedTerms\": \"Can pick up with 2-ton van on Friday morning\",\n  \"message\": \"Requesting 12 units for workshop fit-out\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Supplier Counter-Offer (200)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{supplierToken}}" }
+            ],
+            "url": "{{baseUrl}}/exchange-requests/{{requestId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": \"COUNTER\",\n  \"proposedQty\": 10,\n  \"proposedTerms\": \"Can release 10 units this Friday; remaining 20 reserved\",\n  \"message\": \"Counter-offer at 10 units\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Buyer Accepts Counter-Offer & Reserves Stock (200)",
+          "event": [{
+            "listen": "test",
+            "script": { "exec": ["const res = pm.response.json(); if (res.exchangeId) pm.collectionVariables.set('exchangeId', res.exchangeId);"] }
+          }],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{buyerToken}}" }
+            ],
+            "url": "{{baseUrl}}/exchange-requests/{{requestId}}",
+            "body": { "mode": "raw", "raw": "{\n  \"action\": \"ACCEPT\",\n  \"message\": \"Accepted 10 units\"\n}" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Exchanges, Handover & Verification",
+      "item": [
+        {
+          "name": "Schedule Collection (Buyer - 200)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{buyerToken}}" }
+            ],
+            "url": "{{baseUrl}}/exchanges/{{exchangeId}}/schedule",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pickupSlot\": \"2027-01-15T10:30:00\",\n  \"collectionLocation\": \"Peenya Phase II, Dock 4\",\n  \"scheduleNotes\": \"Van KA-01-AB-1234 arriving at 10:30 AM\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Supplier Confirm Handover (201)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{supplierToken}}" }
+            ],
+            "url": "{{baseUrl}}/exchanges/{{exchangeId}}/handover",
+            "body": { "mode": "raw", "raw": "{\n  \"confirmedQty\": 10,\n  \"notes\": \"Loaded 10 units onto van\"\n}" }
+          }
+        },
+        {
+          "name": "Buyer Confirm Collection (201)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{buyerToken}}" }
+            ],
+            "url": "{{baseUrl}}/exchanges/{{exchangeId}}/handover",
+            "body": { "mode": "raw", "raw": "{\n  \"confirmedQty\": 10,\n  \"notes\": \"Received 10 units in good condition\"\n}" }
+          }
+        },
+        {
+          "name": "Verifier Approves Exchange (200)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{verifierToken}}" }
+            ],
+            "url": "{{baseUrl}}/exchanges/{{exchangeId}}/verify",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"VERIFIED\",\n  \"verifiedQty\": 10,\n  \"notes\": \"Both confirmations matched and manifest reviewed.\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Moderation & Circularity Reports",
+      "item": [
+        {
+          "name": "Flag Listing (201)",
+          "event": [{
+            "listen": "test",
+            "script": { "exec": ["const res = pm.response.json(); if (res.id) pm.collectionVariables.set('flagId', res.id);"] }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{buyerToken}}" }
+            ],
+            "url": "{{baseUrl}}/material-listings/{{listingId}}/flags",
+            "body": { "mode": "raw", "raw": "{\n  \"reason\": \"INACCURATE_QUANTITY\",\n  \"description\": \"Verify remaining stack count\"\n}" }
+          }
+        },
+        {
+          "name": "Verifier Reviews Flag (200)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{verifierToken}}" }
+            ],
+            "url": "{{baseUrl}}/flags/{{flagId}}/review",
+            "body": { "mode": "raw", "raw": "{\n  \"decision\": \"APPROVE_LISTING\",\n  \"resolutionNotes\": \"Quantity confirmed with supplier dock log\"\n}" }
+          }
+        },
+        {
+          "name": "Get Circularity Report (200)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{verifierToken}}" }],
+            "url": "{{baseUrl}}/reports/circularity"
+          }
+        },
+        {
+          "name": "Export Circularity CSV (200)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{verifierToken}}" }],
+            "url": "{{baseUrl}}/reports/circularity/export"
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Error Cases (Negative & Security Tests)",
+      "item": [
+        {
+          "name": "401 Unauthenticated Request",
+          "request": { "method": "GET", "url": "{{baseUrl}}/exchange-requests" }
+        },
+        {
+          "name": "403 Buyer Cannot Create Listing",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{buyerToken}}" }
+            ],
+            "url": "{{baseUrl}}/material-listings",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Unauthorized Listing\",\n  \"category\": \"WOOD\",\n  \"description\": \"Test\",\n  \"composition\": \"Pine\",\n  \"quantity\": 5,\n  \"unit\": \"kg\",\n  \"conditionGrade\": \"GOOD\",\n  \"location\": \"Depot\",\n  \"pickupTerms\": \"Dock\"\n}"
+            }
+          }
+        },
+        {
+          "name": "400 Validation Error (Negative Quantity)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{supplierToken}}" }
+            ],
+            "url": "{{baseUrl}}/material-listings",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"\",\n  \"category\": \"WOOD\",\n  \"description\": \"Test\",\n  \"composition\": \"Pine\",\n  \"quantity\": -10,\n  \"unit\": \"kg\",\n  \"conditionGrade\": \"GOOD\",\n  \"location\": \"Depot\",\n  \"pickupTerms\": \"Dock\"\n}"
+            }
+          }
+        },
+        {
+          "name": "422 Hazardous Material Blocked",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{supplierToken}}" }
+            ],
+            "url": "{{baseUrl}}/material-listings",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Old Asbestos Roof Panels\",\n  \"category\": \"CONSTRUCTION_OFFCUTS\",\n  \"description\": \"Removed corrugated sheets containing asbestos\",\n  \"composition\": \"Asbestos cement\",\n  \"quantity\": 20,\n  \"unit\": \"sheets\",\n  \"conditionGrade\": \"FAIR\",\n  \"location\": \"Site B\",\n  \"pickupTerms\": \"Self pickup\"\n}"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
