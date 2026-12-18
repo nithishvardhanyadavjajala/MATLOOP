@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { UserPlus, ArrowLeft } from 'lucide-react';
+import { UserPlus, ArrowLeft, Eye, EyeOff } from 'lucide-react';
 import { authService } from '../services/authService';
 import { getErrorMessage } from '../services/api';
 import { useAuth } from '../context/AuthContext';
@@ -20,6 +20,7 @@ export default function Register() {
     serviceArea: '',
   });
   const [error, setError] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const { loginSuccess } = useAuth();
   const navigate = useNavigate();
@@ -119,14 +120,24 @@ export default function Register() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-semibold mb-1">Password (min 6 chars) *</label>
-                <input
-                  type="password"
-                  minLength={6}
-                  value={form.password}
-                  onChange={update('password')}
-                  required
-                  className="w-full rounded-lg border border-[#D4D7D1] px-3 py-2 text-sm focus:border-[#111413] focus:outline-none"
-                />
+                <div className="relative">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    minLength={6}
+                    value={form.password}
+                    onChange={update('password')}
+                    required
+                    className="w-full rounded-lg border border-[#D4D7D1] px-3 py-2 pr-9 text-sm focus:border-[#111413] focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((s) => !s)}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#5B635E] hover:text-[#111413] cursor-pointer"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  >
+                    {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                  </button>
+                </div>
               </div>
               <div>
                 <label className="block text-xs font-semibold mb-1">Account Role *</label>

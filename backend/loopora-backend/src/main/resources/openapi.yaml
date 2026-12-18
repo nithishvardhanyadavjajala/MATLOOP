@@ -1,0 +1,151 @@
+openapi: 3.0.3
+info:
+  title: ReLoop Market / MATLOOP REST API
+  version: 1.0.0
+  description: >
+    Circular economy B2B reusable materials marketplace API.
+    Supports JWT authentication, role-based access control (SUPPLIER, BUYER, NETWORK_VERIFIER),
+    structured material listings, server-side search (category, condition, quantity, distance, pickup window),
+    counter-offer negotiation, atomic stock reservation, two-party handover confirmation, moderation, and circularity reporting.
+servers:
+  - url: http://localhost:8080
+    description: Local Spring Boot Server
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+paths:
+  /api/auth/register:
+    post:
+      summary: Register a new SUPPLIER, BUYER, or NETWORK_VERIFIER organization
+      responses:
+        '201': { description: Created with JWT and user profile }
+        '400': { description: Validation error }
+        '409': { description: Duplicate email }
+  /api/auth/login:
+    post:
+      summary: Authenticate and obtain JWT token
+      responses:
+        '200': { description: Authenticated }
+        '401': { description: Invalid credentials }
+  /api/material-listings:
+    get:
+      summary: Search and filter active reusable material listings
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - { name: category, in: query, schema: { type: string } }
+        - { name: condition, in: query, schema: { type: string } }
+        - { name: minQty, in: query, schema: { type: number } }
+        - { name: city, in: query, schema: { type: string } }
+        - { name: pickupDate, in: query, schema: { type: string, format: date } }
+        - { name: lat, in: query, schema: { type: number } }
+        - { name: lng, in: query, schema: { type: number } }
+        - { name: maxDistanceKm, in: query, schema: { type: number } }
+        - { name: sort, in: query, schema: { type: string, enum: [newest, relevance, distance, quantity_desc, quantity_asc] } }
+        - { name: page, in: query, schema: { type: integer, default: 0 } }
+      responses:
+        '200': { description: Paginated material listings }
+        '400': { description: Invalid query parameter }
+    post:
+      summary: Create a new reusable material listing (SUPPLIER only)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '201': { description: Created }
+        '400': { description: Validation error }
+        '403': { description: Forbidden for non-suppliers }
+        '422': { description: Prohibited/hazardous material rejected }
+  /api/material-listings/{id}:
+    get:
+      summary: Get detailed material specification
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Listing details }
+        '404': { description: Not found }
+    put:
+      summary: Update an uncommitted active listing (owning SUPPLIER only)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Updated }
+        '409': { description: Locked due to reserved stock }
+  /api/material-listings/{id}/requests:
+    post:
+      summary: Request material quantity and optional quote (BUYER only)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '201': { description: Request created }
+        '409': { description: Listing unavailable }
+        '422': { description: Requested quantity exceeds available stock }
+  /api/exchange-requests/{id}:
+    patch:
+      summary: Accept, reject, counter-offer, or cancel an exchange request
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Request updated (ACCEPT reserves stock atomically) }
+        '403': { description: Unauthorized role/turn }
+        '409': { description: Insufficient remaining stock or finalized state }
+  /api/exchanges/{id}/schedule:
+    post:
+      summary: Schedule pickup slot and collection location (BUYER or SUPPLIER)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Collection scheduled }
+        '403': { description: Forbidden }
+  /api/exchanges/{id}/handover:
+    post:
+      summary: Confirm handed-over/collected quantity (two-party handover)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '201': { description: Confirmation recorded (DISPUTED if quantities differ) }
+        '422': { description: Invalid confirmation quantity }
+  /api/exchanges/{id}/verify:
+    post:
+      summary: Verify completed exchange or resolve dispute (NETWORK_VERIFIER only)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Exchange verified or rejected }
+        '403': { description: Forbidden }
+  /api/material-listings/{id}/flags:
+    post:
+      summary: Flag prohibited, unsafe, or misclassified listing
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '201': { description: Flag submitted }
+  /api/flags/{id}/review:
+    patch:
+      summary: Approve or reject/suspend a flagged listing (NETWORK_VERIFIER only)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Flag resolved }
+  /api/reports/circularity:
+    get:
+      summary: View listed, requested, reserved, completed, and verified totals
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Circularity metrics report }
+        '401': { description: Unauthenticated }
+        '403': { description: Forbidden }
+  /api/reports/circularity/export:
+    get:
+      summary: Export exchange circularity records as CSV
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: CSV file download }

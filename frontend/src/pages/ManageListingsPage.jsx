@@ -13,6 +13,7 @@ export default function ManageListingsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState('');
+  const [archiveTarget, setArchiveTarget] = useState(null);
 
   const loadListings = () => {
     setLoading(true);
@@ -27,13 +28,14 @@ export default function ManageListingsPage() {
     loadListings();
   }, []);
 
-  const handleArchive = async (id, title) => {
-    if (!window.confirm(`Archive listing "${title}"?`)) return;
+  const confirmArchive = async () => {
+    if (!archiveTarget) return;
     setError('');
     setFeedback('');
     try {
-      await materialService.archive(id);
-      setFeedback(`Listing "${title}" archived.`);
+      await materialService.archive(archiveTarget.id);
+      setFeedback(`Listing "${archiveTarget.title}" archived.`);
+      setArchiveTarget(null);
       loadListings();
     } catch (err) {
       setError(getErrorMessage(err));
@@ -124,7 +126,7 @@ export default function ManageListingsPage() {
                             </Link>
                             <button
                               type="button"
-                              onClick={() => handleArchive(item.id, item.title)}
+                              onClick={() => setArchiveTarget(item)}
                               className="p-2 rounded-lg border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 cursor-pointer"
                               title="Archive"
                             >
@@ -139,6 +141,21 @@ export default function ManageListingsPage() {
               })}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {archiveTarget && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-sm rounded-2xl border border-[#E2E4DE] bg-white p-6 shadow-2xl space-y-4">
+            <h3 className="font-display text-base font-bold">Archive Material Listing?</h3>
+            <p className="text-xs text-[#5B635E]">
+              Archive <strong>{archiveTarget.title}</strong>? It will no longer appear in open marketplace search.
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" size="sm" onClick={() => setArchiveTarget(null)}>Cancel</Button>
+              <Button variant="danger" size="sm" onClick={confirmArchive}>Archive Listing</Button>
+            </div>
+          </div>
         </div>
       )}
     </DashboardLayout>

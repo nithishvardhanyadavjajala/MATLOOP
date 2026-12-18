@@ -26,7 +26,7 @@ export const PREVIEW_CATALOG = [
     availabilityEnd: '2027-01-30',
     pickupTerms: 'Forklift loading available Mon-Sat 09:00-17:00. Buyer arranges flatbed or van.',
     status: 'PARTIALLY_RESERVED',
-    images: [],
+    images: [{ id: 1, fileUrl: '/seed-images/birch-plywood.jpg', fileName: 'birch-plywood.jpg', displayOrder: 0 }],
     isDemoPreview: true,
   },
   {
@@ -52,7 +52,7 @@ export const PREVIEW_CATALOG = [
     availabilityEnd: '2027-02-15',
     pickupTerms: 'Pickup by appointment with 24h notice. Ground-level bay access.',
     status: 'ACTIVE',
-    images: [],
+    images: [{ id: 2, fileUrl: '/seed-images/aluminum-trusses.jpg', fileName: 'aluminum-trusses.jpg', displayOrder: 0 }],
     isDemoPreview: true,
   },
   {
@@ -78,7 +78,7 @@ export const PREVIEW_CATALOG = [
     availabilityEnd: '2027-01-25',
     pickupTerms: 'Palletized in stacks of 40. Collection within 7 days of confirmation.',
     status: 'PARTIALLY_RESERVED',
-    images: [],
+    images: [{ id: 3, fileUrl: '/seed-images/hdpe-crates.jpg', fileName: 'hdpe-crates.jpg', displayOrder: 0 }],
     isDemoPreview: true,
   },
   {
@@ -104,7 +104,7 @@ export const PREVIEW_CATALOG = [
     availabilityEnd: '2027-02-01',
     pickupTerms: 'Tail-lift truck recommended. Supplier staff assists with dock loading.',
     status: 'ACTIVE',
-    images: [],
+    images: [{ id: 4, fileUrl: '/seed-images/stainless-tables.jpg', fileName: 'stainless-tables.jpg', displayOrder: 0 }],
     isDemoPreview: true,
   },
   {
@@ -130,7 +130,7 @@ export const PREVIEW_CATALOG = [
     availabilityEnd: '2027-02-28',
     pickupTerms: 'Bundled in packs of 25. Self-pickup Mon-Fri 08:30-16:30.',
     status: 'ACTIVE',
-    images: [],
+    images: [{ id: 5, fileUrl: '/seed-images/kraft-cartons.jpg', fileName: 'kraft-cartons.jpg', displayOrder: 0 }],
     isDemoPreview: true,
   },
   {
@@ -156,7 +156,7 @@ export const PREVIEW_CATALOG = [
     availabilityEnd: '2027-01-20',
     pickupTerms: 'Wrapped in protective kraft paper; easy van loading.',
     status: 'ACTIVE',
-    images: [],
+    images: [{ id: 6, fileUrl: '/seed-images/acoustic-panels.jpg', fileName: 'acoustic-panels.jpg', displayOrder: 0 }],
     isDemoPreview: true,
   },
 ];

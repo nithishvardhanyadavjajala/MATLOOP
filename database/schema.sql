@@ -1,11 +1,11 @@
 -- ReLoop Market (Loopora) MySQL Database Schema
 -- Circular Economy B2B Reusable Materials Marketplace
 
-CREATE DATABASE IF NOT EXISTS loopora
+CREATE DATABASE IF NOT EXISTS loopora_db
   CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;
 
-USE loopora;
+USE loopora_db;
 
 CREATE TABLE IF NOT EXISTS users (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
@@ -229,3 +229,14 @@ CREATE TABLE IF NOT EXISTS notifications (
 ) ENGINE=InnoDB;
 
 CREATE INDEX idx_notifications_user_read ON notifications (user_id, is_read);
+
+CREATE TABLE IF NOT EXISTS stored_files (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    file_key VARCHAR(180) NOT NULL,
+    file_name VARCHAR(255),
+    content_type VARCHAR(100) NOT NULL,
+    file_size BIGINT NOT NULL,
+    file_data LONGBLOB NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_stored_files_key UNIQUE (file_key)
+) ENGINE=InnoDB;

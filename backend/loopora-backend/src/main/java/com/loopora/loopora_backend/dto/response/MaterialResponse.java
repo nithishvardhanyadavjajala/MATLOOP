@@ -28,6 +28,7 @@ public record MaterialResponse(
         String areaCode,
         Double latitude,
         Double longitude,
+        Double distanceKm,
         LocalDate availabilityStart,
         LocalDate availabilityEnd,
         String pickupTerms,

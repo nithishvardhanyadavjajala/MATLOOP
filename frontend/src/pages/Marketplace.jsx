@@ -21,6 +21,13 @@ import { getErrorMessage } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { MATERIAL_CATEGORIES, CONDITION_GRADES, formatLabel } from '../utils/constants';
 
+const HUB_PRESETS = [
+  { label: 'Bengaluru Central (MG Rd)', lat: '12.9716', lng: '77.5946' },
+  { label: 'Peenya Industrial Hub', lat: '13.0285', lng: '77.5197' },
+  { label: 'Whitefield Tech Hub', lat: '12.9698', lng: '77.7500' },
+  { label: 'Electronic City', lat: '12.8452', lng: '77.6602' },
+];
+
 export default function Marketplace() {
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -31,6 +38,9 @@ export default function Marketplace() {
     condition: '',
     minQty: '',
     city: '',
+    pickupDate: '',
+    hubIndex: '',
+    maxDistanceKm: '',
     sort: 'newest',
   });
   const [view, setView] = useState('grid');
@@ -60,6 +70,13 @@ export default function Marketplace() {
     if (activeFilters.condition) params.condition = activeFilters.condition;
     if (activeFilters.minQty) params.minQty = activeFilters.minQty;
     if (activeFilters.city.trim()) params.city = activeFilters.city.trim();
+    if (activeFilters.pickupDate) params.pickupDate = activeFilters.pickupDate;
+    if (activeFilters.hubIndex !== '' && HUB_PRESETS[Number(activeFilters.hubIndex)]) {
+      const hub = HUB_PRESETS[Number(activeFilters.hubIndex)];
+      params.lat = hub.lat;
+      params.lng = hub.lng;
+      if (activeFilters.maxDistanceKm) params.maxDistanceKm = activeFilters.maxDistanceKm;
+    }
 
     materialService
       .search(params)
@@ -82,7 +99,17 @@ export default function Marketplace() {
   };
 
   const resetAll = () => {
-    const clean = { q: '', category: '', condition: '', minQty: '', city: '', sort: 'newest' };
+    const clean = {
+      q: '',
+      category: '',
+      condition: '',
+      minQty: '',
+      city: '',
+      pickupDate: '',
+      hubIndex: '',
+      maxDistanceKm: '',
+      sort: 'newest',
+    };
     setFilters(clean);
     setPage(0);
     loadListings(0, clean);
@@ -259,6 +286,41 @@ export default function Marketplace() {
                   />
                 </div>
 
+                <div>
+                  <label className="block text-xs font-semibold text-[#111413] mb-1.5">Pickup Window Date</label>
+                  <input
+                    type="date"
+                    value={filters.pickupDate}
+                    onChange={(e) => setFilters({ ...filters, pickupDate: e.target.value })}
+                    className="w-full rounded-lg border border-[#D4D7D1] bg-[#F7F7F4] px-3 py-2 text-sm focus:bg-white focus:border-[#111413] focus:outline-none"
+                  />
+                </div>
+
+                <div className="pt-2 border-t border-[#ECEEE8] space-y-2.5">
+                  <label className="block text-xs font-semibold text-[#111413]">Distance From Hub</label>
+                  <select
+                    value={filters.hubIndex}
+                    onChange={(e) => setFilters({ ...filters, hubIndex: e.target.value })}
+                    className="w-full rounded-lg border border-[#D4D7D1] bg-[#F7F7F4] px-3 py-2 text-xs focus:bg-white focus:border-[#111413] focus:outline-none"
+                  >
+                    <option value="">Any Distance</option>
+                    {HUB_PRESETS.map((h, i) => (
+                      <option key={h.label} value={i}>{h.label}</option>
+                    ))}
+                  </select>
+                  {filters.hubIndex !== '' && (
+                    <input
+                      type="number"
+                      min="1"
+                      step="1"
+                      value={filters.maxDistanceKm}
+                      onChange={(e) => setFilters({ ...filters, maxDistanceKm: e.target.value })}
+                      placeholder="Max distance (km), e.g. 15"
+                      className="w-full rounded-lg border border-[#D4D7D1] bg-[#F7F7F4] px-3 py-2 text-xs focus:bg-white focus:border-[#111413] focus:outline-none"
+                    />
+                  )}
+                </div>
+
                 <Button type="submit" variant="dark" size="sm" className="w-full">
                   Apply Filters
                 </Button>
@@ -289,7 +351,9 @@ export default function Marketplace() {
                     aria-label="Sort listings"
                   >
                     <option value="newest">Sort: Newest</option>
-                    <option value="quantity_desc">Relevance: Highest Qty</option>
+                    <option value="relevance">Sort: Relevance</option>
+                    <option value="distance">Sort: Nearest</option>
+                    <option value="quantity_desc">Quantity: High to Low</option>
                     <option value="quantity_asc">Quantity: Low to High</option>
                   </select>
 

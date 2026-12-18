@@ -23,7 +23,7 @@ import { materialService } from '../services/materialService';
 import { useAuth } from '../context/AuthContext';
 
 export default function Home() {
-  const { user } = useAuth();
+  const { user, dashboardPath } = useAuth();
   const [featured, setFeatured] = useState([]);
   const [isPreviewMode, setIsPreviewMode] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -50,7 +50,8 @@ export default function Home() {
       .finally(() => setLoading(false));
   }, []);
 
-  const listMaterialTarget = user?.role === 'SUPPLIER' ? '/materials/new' : '/register';
+  const listMaterialTarget =
+    user?.role === 'SUPPLIER' ? '/materials/new' : user ? dashboardPath : '/register';
 
   return (
     <PublicLayout darkHero>

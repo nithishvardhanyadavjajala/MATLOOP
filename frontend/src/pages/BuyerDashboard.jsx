@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Search, MessageSquare, ArrowLeftRight, CalendarCheck } from 'lucide-react';
 import DashboardLayout from '../layouts/DashboardLayout';
 import StatusBadge from '../components/StatusBadge';
@@ -80,9 +81,10 @@ export default function BuyerDashboard() {
           ) : (
             <div className="space-y-3">
               {requests.slice(0, 5).map((r) => (
-                <div
+                <Link
                   key={r.id}
-                  className="rounded-lg border border-[#ECEEE8] p-3.5 flex items-center justify-between gap-3"
+                  to="/requests"
+                  className="rounded-lg border border-[#ECEEE8] p-3.5 flex items-center justify-between gap-3 hover:border-[#111413]/30 hover:bg-[#FAFAF8] transition-colors"
                 >
                   <div>
                     <div className="text-sm font-semibold text-[#111413]">{r.listingTitle}</div>
@@ -91,7 +93,7 @@ export default function BuyerDashboard() {
                     </div>
                   </div>
                   <StatusBadge status={r.status} />
-                </div>
+                </Link>
               ))}
             </div>
           )}
@@ -109,9 +111,10 @@ export default function BuyerDashboard() {
           ) : (
             <div className="space-y-3">
               {exchanges.slice(0, 5).map((ex) => (
-                <div
+                <Link
                   key={ex.id}
-                  className="rounded-lg border border-[#ECEEE8] p-3.5 flex items-center justify-between gap-3"
+                  to="/exchanges"
+                  className="rounded-lg border border-[#ECEEE8] p-3.5 flex items-center justify-between gap-3 hover:border-[#111413]/30 hover:bg-[#FAFAF8] transition-colors"
                 >
                   <div>
                     <div className="text-sm font-semibold text-[#111413]">
@@ -122,7 +125,7 @@ export default function BuyerDashboard() {
                     </div>
                   </div>
                   <StatusBadge status={ex.status} />
-                </div>
+                </Link>
               ))}
             </div>
           )}

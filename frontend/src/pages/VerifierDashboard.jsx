@@ -16,6 +16,8 @@ export default function VerifierDashboard() {
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState('');
   const [loading, setLoading] = useState(true);
+  const [flagReviewTarget, setFlagReviewTarget] = useState(null);
+  const [flagNotes, setFlagNotes] = useState('');
 
   const loadData = () => {
     setLoading(true);
@@ -37,19 +39,25 @@ export default function VerifierDashboard() {
     loadData();
   }, []);
 
-  const handleReviewFlag = async (flagId, decision) => {
-    setError('');
-    setFeedback('');
-    const resolutionNotes = window.prompt(
-      decision === 'APPROVE_LISTING' ? 'Enter moderation approval notes:' : 'Enter suspension reason:',
+  const openFlagModal = (flag, decision) => {
+    setFlagReviewTarget({ flag, decision });
+    setFlagNotes(
       decision === 'APPROVE_LISTING'
         ? 'Material complies with reuse safety policy'
         : 'Failed safety or classification verification'
     );
-    if (resolutionNotes === null) return;
+  };
+
+  const handleReviewFlagSubmit = async (e) => {
+    e.preventDefault();
+    if (!flagReviewTarget) return;
+    setError('');
+    setFeedback('');
+    const { flag, decision } = flagReviewTarget;
     try {
-      await exchangeService.reviewFlag(flagId, { decision, resolutionNotes });
-      setFeedback(`Flag #${flagId} resolved (${decision}).`);
+      await exchangeService.reviewFlag(flag.id, { decision, resolutionNotes: flagNotes });
+      setFeedback(`Flag #${flag.id} resolved (${decision}).`);
+      setFlagReviewTarget(null);
       loadData();
     } catch (err) {
       setError(getErrorMessage(err));
@@ -138,10 +146,10 @@ export default function VerifierDashboard() {
                     <td className="px-4 py-3">
                       {f.status === 'OPEN' || f.status === 'UNDER_REVIEW' ? (
                         <div className="flex gap-2">
-                          <Button variant="primary" size="sm" onClick={() => handleReviewFlag(f.id, 'APPROVE_LISTING')}>
+                          <Button variant="primary" size="sm" onClick={() => openFlagModal(f, 'APPROVE_LISTING')}>
                             <CheckCircle2 size={13} /> Approve
                           </Button>
-                          <Button variant="danger" size="sm" onClick={() => handleReviewFlag(f.id, 'REJECT_LISTING')}>
+                          <Button variant="danger" size="sm" onClick={() => openFlagModal(f, 'REJECT_LISTING')}>
                             <XCircle size={13} /> Suspend
                           </Button>
                         </div>
@@ -195,6 +203,41 @@ export default function VerifierDashboard() {
           </div>
         )}
       </div>
+
+      {flagReviewTarget && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-2xl border border-[#E2E4DE] bg-white p-6 shadow-2xl">
+            <h3 className="font-display text-base font-bold mb-1">
+              {flagReviewTarget.decision === 'APPROVE_LISTING' ? 'Approve Flagged Listing' : 'Suspend Flagged Listing'}
+            </h3>
+            <p className="text-xs text-[#5B635E] mb-4">
+              Flag #{flagReviewTarget.flag.id} — {flagReviewTarget.flag.listingTitle}
+            </p>
+            <form onSubmit={handleReviewFlagSubmit} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold mb-1">Moderation Notes *</label>
+                <textarea
+                  rows={3}
+                  required
+                  value={flagNotes}
+                  onChange={(e) => setFlagNotes(e.target.value)}
+                  className="w-full rounded-lg border border-[#D4D7D1] px-3 py-2 text-sm"
+                />
+              </div>
+              <div className="flex justify-end gap-2">
+                <Button variant="outline" size="sm" onClick={() => setFlagReviewTarget(null)}>Cancel</Button>
+                <Button
+                  type="submit"
+                  variant={flagReviewTarget.decision === 'APPROVE_LISTING' ? 'primary' : 'danger'}
+                  size="sm"
+                >
+                  Confirm Decision
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </DashboardLayout>
   );
 }

@@ -15,6 +15,7 @@ import com.loopora.loopora_backend.exception.ResourceNotFoundException;
 import com.loopora.loopora_backend.repository.*;
 import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -26,6 +27,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 
@@ -190,17 +192,23 @@ public class MaterialService {
             String city,
             String areaCode,
             LocalDate availableBefore,
+            LocalDate pickupDate,
+            Double lat,
+            Double lng,
+            Double maxDistanceKm,
             MaterialStatus status,
             String sortBy,
             int page,
             int size) {
 
-        Sort sort = switch (sortBy != null ? sortBy.toLowerCase(Locale.ROOT) : "newest") {
-            case "quantity_desc" -> Sort.by(Sort.Direction.DESC, "availableQuantity");
+        String normalizedSort = sortBy != null ? sortBy.toLowerCase(Locale.ROOT) : "newest";
+        Sort sort = switch (normalizedSort) {
+            case "quantity_desc", "relevance" -> Sort.by(Sort.Order.desc("availableQuantity"), Sort.Order.desc("createdAt"));
             case "quantity_asc" -> Sort.by(Sort.Direction.ASC, "availableQuantity");
             default -> Sort.by(Sort.Direction.DESC, "createdAt");
         };
-        Pageable pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 50), sort);
+        int safePage = Math.max(page, 0);
+        int safeSize = Math.min(Math.max(size, 1), 50);
 
         Specification<Material> spec = (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
@@ -242,10 +250,39 @@ public class MaterialService {
                         cb.lessThanOrEqualTo(root.get("availabilityStart"), availableBefore)
                 ));
             }
+            if (pickupDate != null) {
+                predicates.add(cb.or(
+                        cb.isNull(root.get("availabilityStart")),
+                        cb.lessThanOrEqualTo(root.get("availabilityStart"), pickupDate)
+                ));
+                predicates.add(cb.or(
+                        cb.isNull(root.get("availabilityEnd")),
+                        cb.greaterThanOrEqualTo(root.get("availabilityEnd"), pickupDate)
+                ));
+            }
             return cb.and(predicates.toArray(new Predicate[0]));
         };
 
-        return materialRepository.findAll(spec, pageable).map(this::toResponse);
+        boolean hasGeoFilter = lat != null && lng != null && (maxDistanceKm != null || "distance".equals(normalizedSort));
+        if (!hasGeoFilter) {
+            Pageable pageable = PageRequest.of(safePage, safeSize, sort);
+            return materialRepository.findAll(spec, pageable).map(m -> toResponse(m, lat, lng));
+        }
+
+        List<MaterialResponse> matched = materialRepository.findAll(spec, sort).stream()
+                .map(m -> toResponse(m, lat, lng))
+                .filter(resp -> maxDistanceKm == null || (resp.distanceKm() != null && resp.distanceKm() <= maxDistanceKm))
+                .toList();
+
+        if ("distance".equals(normalizedSort)) {
+            matched = matched.stream()
+                    .sorted(Comparator.comparing(MaterialResponse::distanceKm, Comparator.nullsLast(Double::compareTo)))
+                    .toList();
+        }
+
+        int from = Math.min(safePage * safeSize, matched.size());
+        int to = Math.min(from + safeSize, matched.size());
+        return new PageImpl<>(matched.subList(from, to), PageRequest.of(safePage, safeSize, sort), matched.size());
     }
 
     @Transactional(readOnly = true)
@@ -302,6 +339,10 @@ public class MaterialService {
     }
 
     public MaterialResponse toResponse(Material m) {
+        return toResponse(m, null, null);
+    }
+
+    public MaterialResponse toResponse(Material m, Double refLat, Double refLng) {
         BusinessProfile bp = businessProfileRepository.findByUserId(m.getSupplier().getId()).orElse(null);
         String orgName = bp != null ? bp.getOrganizationName() : m.getSupplier().getName();
         long openFlags = listingFlagRepository.findByListingIdOrderByCreatedAtDesc(m.getId())
@@ -311,6 +352,10 @@ public class MaterialService {
         List<MaterialImageResponse> imageList = m.getImages().stream()
                 .map(img -> new MaterialImageResponse(img.getId(), img.getFileUrl(), img.getFileName(), img.getDisplayOrder()))
                 .toList();
+
+        Double distanceKm = (refLat != null && refLng != null && m.getLatitude() != null && m.getLongitude() != null)
+                ? calculateDistanceKm(refLat, refLng, m.getLatitude(), m.getLongitude())
+                : null;
 
         return new MaterialResponse(
                 m.getId(),
@@ -332,6 +377,7 @@ public class MaterialService {
                 m.getAreaCode(),
                 m.getLatitude(),
                 m.getLongitude(),
+                distanceKm,
                 m.getAvailabilityStart(),
                 m.getAvailabilityEnd(),
                 m.getPickupTerms(),
@@ -341,5 +387,16 @@ public class MaterialService {
                 m.getCreatedAt(),
                 m.getUpdatedAt()
         );
+    }
+
+    private double calculateDistanceKm(double lat1, double lon1, double lat2, double lon2) {
+        final double earthRadiusKm = 6371.0;
+        double dLat = Math.toRadians(lat2 - lat1);
+        double dLon = Math.toRadians(lon2 - lon1);
+        double a = Math.sin(dLat / 2) * Math.sin(dLat / 2)
+                + Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2))
+                * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+        double c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        return Math.round(earthRadiusKm * c * 10.0) / 10.0;
     }
 }

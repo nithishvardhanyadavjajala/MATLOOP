@@ -11,8 +11,10 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 import java.util.LinkedHashMap;
@@ -34,11 +36,22 @@ public class GlobalExceptionHandler {
                         request.getRequestURI(), fieldErrors));
     }
 
-    @ExceptionHandler({BadRequestException.class, HttpMessageNotReadableException.class, IllegalArgumentException.class})
+    @ExceptionHandler({
+            BadRequestException.class,
+            HttpMessageNotReadableException.class,
+            IllegalArgumentException.class,
+            MethodArgumentTypeMismatchException.class,
+            MissingServletRequestParameterException.class
+    })
     public ResponseEntity<ApiErrorResponse> handleBadRequest(Exception ex, HttpServletRequest request) {
-        String message = ex instanceof HttpMessageNotReadableException
-                ? "Malformed JSON request or invalid enum/date format"
-                : ex.getMessage();
+        String message;
+        if (ex instanceof HttpMessageNotReadableException) {
+            message = "Malformed JSON request or invalid enum/date format";
+        } else if (ex instanceof MethodArgumentTypeMismatchException mismatch) {
+            message = "Invalid value for parameter '" + mismatch.getName() + "': " + mismatch.getValue();
+        } else {
+            message = ex.getMessage();
+        }
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(new ApiErrorResponse(400, "BAD_REQUEST", message, request.getRequestURI()));
     }

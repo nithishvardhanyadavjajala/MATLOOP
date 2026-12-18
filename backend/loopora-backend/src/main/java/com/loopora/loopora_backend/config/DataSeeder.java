@@ -3,10 +3,12 @@ package com.loopora.loopora_backend.config;
 import com.loopora.loopora_backend.entity.*;
 import com.loopora.loopora_backend.entity.enums.*;
 import com.loopora.loopora_backend.repository.*;
+import com.loopora.loopora_backend.service.FileStorageService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,12 +30,14 @@ public class DataSeeder implements CommandLineRunner {
     private final UserRepository userRepository;
     private final BusinessProfileRepository profileRepository;
     private final MaterialRepository materialRepository;
+    private final MaterialImageRepository materialImageRepository;
     private final MaterialRequestRepository requestRepository;
     private final ExchangeRepository exchangeRepository;
     private final HandoverProofRepository handoverProofRepository;
     private final ExchangeVerificationRepository verificationRepository;
     private final ListingFlagRepository flagRepository;
     private final NotificationRepository notificationRepository;
+    private final FileStorageService fileStorageService;
     private final PasswordEncoder passwordEncoder;
 
     @Value("${app.seed.enabled:true}")
@@ -46,33 +50,42 @@ public class DataSeeder implements CommandLineRunner {
             UserRepository userRepository,
             BusinessProfileRepository profileRepository,
             MaterialRepository materialRepository,
+            MaterialImageRepository materialImageRepository,
             MaterialRequestRepository requestRepository,
             ExchangeRepository exchangeRepository,
             HandoverProofRepository handoverProofRepository,
             ExchangeVerificationRepository verificationRepository,
             ListingFlagRepository flagRepository,
             NotificationRepository notificationRepository,
+            FileStorageService fileStorageService,
             PasswordEncoder passwordEncoder) {
         this.userRepository = userRepository;
         this.profileRepository = profileRepository;
         this.materialRepository = materialRepository;
+        this.materialImageRepository = materialImageRepository;
         this.requestRepository = requestRepository;
         this.exchangeRepository = exchangeRepository;
         this.handoverProofRepository = handoverProofRepository;
         this.verificationRepository = verificationRepository;
         this.flagRepository = flagRepository;
         this.notificationRepository = notificationRepository;
+        this.fileStorageService = fileStorageService;
         this.passwordEncoder = passwordEncoder;
     }
 
     @Override
     @Transactional
     public void run(String... args) {
-        if (!seedEnabled || userRepository.count() > 0) {
+        if (!seedEnabled) {
+            return;
+        }
+        createSampleImages();
+        migrateLegacyDiskUploadsToDatabase();
+        upgradeSampleSvgUrlsToRealPhotos();
+        if (userRepository.count() > 0) {
             return;
         }
         log.info("Seeding initial ReLoop Market demo dataset...");
-        createSampleImages();
 
         User supplier1 = createUser("Arjun Mehta", "supplier@reloop.market", "Demo@1234", UserRole.SUPPLIER,
                 "GreenMill Woodworks Pvt Ltd", "Manufacturer", "+91-98450-11223", "Plot 42, Peenya Industrial Area", "Bengaluru", "560058");
@@ -92,7 +105,7 @@ public class DataSeeder implements CommandLineRunner {
                 new BigDecimal("180.00"), new BigDecimal("140.00"), new BigDecimal("40.00"),
                 "sheets", ConditionGrade.NEW_SURPLUS, "Peenya Phase II, Dock 4, Bengaluru", "Bengaluru", "560058",
                 "Forklift loading available Mon-Sat 9:00-17:00. Buyer arranges flatbed or van.",
-                MaterialStatus.PARTIALLY_RESERVED, "/api/uploads/sample-wood.svg");
+                MaterialStatus.PARTIALLY_RESERVED, "/api/uploads/birch-plywood.jpg");
 
         Material m2 = createMaterial(supplier2,
                 "Modular Anodized Aluminum Stage Trusses", MaterialCategory.EVENT_FIXTURES,
@@ -101,7 +114,7 @@ public class DataSeeder implements CommandLineRunner {
                 new BigDecimal("45.00"), new BigDecimal("45.00"), BigDecimal.ZERO,
                 "pieces", ConditionGrade.LIKE_NEW, "Whitefield Expo Warehouse, Bengaluru", "Bengaluru", "560066",
                 "Pickup by appointment with 24h notice. Ground-level bay access.",
-                MaterialStatus.ACTIVE, "/api/uploads/sample-metal.svg");
+                MaterialStatus.ACTIVE, "/api/uploads/aluminum-trusses.jpg");
 
         Material m3 = createMaterial(supplier1,
                 "Heavy-Duty Collapsible HDPE Euro Crates", MaterialCategory.PACKAGING,
@@ -110,7 +123,7 @@ public class DataSeeder implements CommandLineRunner {
                 new BigDecimal("320.00"), new BigDecimal("220.00"), new BigDecimal("100.00"),
                 "units", ConditionGrade.GOOD, "Peenya Phase II, Dock 2, Bengaluru", "Bengaluru", "560058",
                 "Palletized in stacks of 40. Collection within 7 days of confirmation.",
-                MaterialStatus.PARTIALLY_RESERVED, "/api/uploads/sample-packaging.svg");
+                MaterialStatus.PARTIALLY_RESERVED, "/api/uploads/hdpe-crates.jpg");
 
         Material m4 = createMaterial(supplier2,
                 "Commercial Stainless Steel Prep Tables", MaterialCategory.EQUIPMENT,
@@ -119,7 +132,7 @@ public class DataSeeder implements CommandLineRunner {
                 new BigDecimal("14.00"), new BigDecimal("14.00"), BigDecimal.ZERO,
                 "units", ConditionGrade.REFURBISHED, "Electronic City Phase 1, Bengaluru", "Bengaluru", "560100",
                 "Tail-lift truck recommended. Supplier staff assists with dock loading.",
-                MaterialStatus.ACTIVE, "/api/uploads/sample-equipment.svg");
+                MaterialStatus.ACTIVE, "/api/uploads/stainless-tables.jpg");
 
         Material m5 = createMaterial(supplier1,
                 "Double-Wall Corrugated Shipping Cartons", MaterialCategory.PAPER_CARDBOARD,
@@ -128,7 +141,7 @@ public class DataSeeder implements CommandLineRunner {
                 new BigDecimal("600.00"), new BigDecimal("600.00"), BigDecimal.ZERO,
                 "boxes", ConditionGrade.NEW_SURPLUS, "Bommasandra Industrial Park, Bengaluru", "Bengaluru", "560099",
                 "Bundled in packs of 25. Self-pickup Mon-Fri.",
-                MaterialStatus.ACTIVE, "/api/uploads/sample-cardboard.svg");
+                MaterialStatus.ACTIVE, "/api/uploads/kraft-cartons.jpg");
 
         Material m6 = createMaterial(supplier2,
                 "Upholstered Acoustic Partition Panels", MaterialCategory.TEXTILE,
@@ -137,7 +150,7 @@ public class DataSeeder implements CommandLineRunner {
                 new BigDecimal("30.00"), new BigDecimal("30.00"), BigDecimal.ZERO,
                 "panels", ConditionGrade.GOOD, "Koramangala Depot, Bengaluru", "Bengaluru", "560034",
                 "Protective blankets required during transit.",
-                MaterialStatus.FLAGGED, "/api/uploads/sample-textile.svg");
+                MaterialStatus.FLAGGED, "/api/uploads/acoustic-panels.jpg");
 
         // Verified completed exchange on m1 (40 sheets)
         MaterialRequest reqVerified = new MaterialRequest();
@@ -304,6 +317,14 @@ public class DataSeeder implements CommandLineRunner {
         m.setLocation(location);
         m.setCity(city);
         m.setAreaCode(areaCode);
+        switch (areaCode) {
+            case "560058" -> { m.setLatitude(13.0285); m.setLongitude(77.5197); }
+            case "560066" -> { m.setLatitude(12.9698); m.setLongitude(77.7500); }
+            case "560100" -> { m.setLatitude(12.8452); m.setLongitude(77.6602); }
+            case "560099" -> { m.setLatitude(12.8168); m.setLongitude(77.6946); }
+            case "560034" -> { m.setLatitude(12.9352); m.setLongitude(77.6245); }
+            default -> { m.setLatitude(12.9716); m.setLongitude(77.5946); }
+        }
         m.setAvailabilityStart(LocalDate.now());
         m.setAvailabilityEnd(LocalDate.now().plusDays(45));
         m.setPickupTerms(terms);
@@ -313,7 +334,7 @@ public class DataSeeder implements CommandLineRunner {
         img.setListing(m);
         img.setFileUrl(imgUrl);
         img.setFileName(imgUrl.substring(imgUrl.lastIndexOf('/') + 1));
-        img.setContentType("image/svg+xml");
+        img.setContentType("image/jpeg");
         img.setDisplayOrder(0);
         m.getImages().add(img);
 
@@ -321,22 +342,78 @@ public class DataSeeder implements CommandLineRunner {
     }
 
     private void createSampleImages() {
-        try {
-            Path root = Paths.get(uploadDir).toAbsolutePath().normalize();
-            Files.createDirectories(root);
-            writeSvg(root.resolve("sample-wood.svg"), "#1B4332", "#D8F3DC", "BIRCH PLYWOOD", "18mm FSC Offcuts");
-            writeSvg(root.resolve("sample-metal.svg"), "#1B3A4B", "#E2ECE9", "ALUMINUM TRUSS", "6082-T6 Modular");
-            writeSvg(root.resolve("sample-packaging.svg"), "#2D6A4F", "#EDF6F9", "HDPE CRATES", "Euro Standard 600x400");
-            writeSvg(root.resolve("sample-equipment.svg"), "#264653", "#E9F5DB", "SS-304 TABLES", "Commercial Grade");
-            writeSvg(root.resolve("sample-cardboard.svg"), "#5C4742", "#F4EFEA", "KRAFT CARTONS", "5-Ply Double Wall");
-            writeSvg(root.resolve("sample-textile.svg"), "#344E41", "#DAD7CD", "ACOUSTIC PANELS", "Recycled PET Felt");
-        } catch (IOException ex) {
-            log.warn("Could not write sample SVG images: {}", ex.getMessage());
+        for (String key : new String[]{
+                "birch-plywood.jpg",
+                "aluminum-trusses.jpg",
+                "hdpe-crates.jpg",
+                "stainless-tables.jpg",
+                "kraft-cartons.jpg",
+                "acoustic-panels.jpg"
+        }) {
+            loadResourcePhotoToDb(key);
         }
     }
 
-    private void writeSvg(Path path, String bg, String fg, String title, String sub) throws IOException {
-        if (Files.exists(path)) return;
+    private void loadResourcePhotoToDb(String fileKey) {
+        try {
+            ClassPathResource res = new ClassPathResource("seed-images/" + fileKey);
+            if (res.exists()) {
+                byte[] bytes = res.getInputStream().readAllBytes();
+                fileStorageService.storeBytesIfAbsent(fileKey, fileKey, "image/jpeg", bytes);
+            }
+        } catch (IOException ex) {
+            log.warn("Could not seed photo {}: {}", fileKey, ex.getMessage());
+        }
+    }
+
+    private void upgradeSampleSvgUrlsToRealPhotos() {
+        var mapping = java.util.Map.of(
+                "/api/uploads/sample-wood.svg", "birch-plywood.jpg",
+                "/api/uploads/sample-metal.svg", "aluminum-trusses.jpg",
+                "/api/uploads/sample-packaging.svg", "hdpe-crates.jpg",
+                "/api/uploads/sample-equipment.svg", "stainless-tables.jpg",
+                "/api/uploads/sample-cardboard.svg", "kraft-cartons.jpg",
+                "/api/uploads/sample-textile.svg", "acoustic-panels.jpg"
+        );
+        for (MaterialImage img : materialImageRepository.findAll()) {
+            String replacement = mapping.get(img.getFileUrl());
+            if (replacement != null) {
+                img.setFileUrl("/api/uploads/" + replacement);
+                img.setFileName(replacement);
+                img.setContentType("image/jpeg");
+                materialImageRepository.save(img);
+            }
+        }
+    }
+
+    private void migrateLegacyDiskUploadsToDatabase() {
+        try {
+            Path root = Paths.get(uploadDir).toAbsolutePath().normalize();
+            if (!Files.exists(root) || !Files.isDirectory(root)) return;
+            try (var stream = Files.list(root)) {
+                stream.filter(Files::isRegularFile).forEach(path -> {
+                    try {
+                        String key = path.getFileName().toString();
+                        String ct = Files.probeContentType(path);
+                        if (ct == null) {
+                            String lower = key.toLowerCase();
+                            if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) ct = "image/jpeg";
+                            else if (lower.endsWith(".png")) ct = "image/png";
+                            else if (lower.endsWith(".svg")) ct = "image/svg+xml";
+                            else ct = "application/octet-stream";
+                        }
+                        fileStorageService.storeBytesIfAbsent(key, key, ct, Files.readAllBytes(path));
+                    } catch (IOException ex) {
+                        log.warn("Could not migrate legacy upload {}: {}", path.getFileName(), ex.getMessage());
+                    }
+                });
+            }
+        } catch (IOException ex) {
+            log.warn("Legacy upload migration skipped: {}", ex.getMessage());
+        }
+    }
+
+    private void writeSvgToDb(String fileKey, String bg, String fg, String title, String sub) {
         String svg = """
                 <svg xmlns="http://www.w3.org/2000/svg" width="800" height="500" viewBox="0 0 800 500">
                   <defs>
@@ -351,9 +428,9 @@ public class DataSeeder implements CommandLineRunner {
                   <rect x="64" y="64" width="672" height="372" rx="20" fill="none" stroke="%s" stroke-opacity="0.25" stroke-width="2"/>
                   <text x="96" y="230" font-family="Inter, Arial, sans-serif" font-size="40" font-weight="700" fill="#FFFFFF" letter-spacing="2">%s</text>
                   <text x="96" y="280" font-family="Inter, Arial, sans-serif" font-size="22" fill="%s" opacity="0.9">%s</text>
-                  <text x="96" y="385" font-family="Inter, Arial, sans-serif" font-size="15" fill="%s" opacity="0.65">RELOOP MARKET • VERIFIED CIRCULAR INVENTORY</text>
+                  <text x="96" y="385" font-family="Inter, Arial, sans-serif" font-size="15" fill="%s" opacity="0.65">MATLOOP • VERIFIED CIRCULAR INVENTORY</text>
                 </svg>
                 """.formatted(bg, fg, fg, fg, title, fg, sub, fg);
-        Files.writeString(path, svg, StandardCharsets.UTF_8);
+        fileStorageService.storeBytesIfAbsent(fileKey, fileKey, "image/svg+xml", svg.getBytes(StandardCharsets.UTF_8));
     }
 }

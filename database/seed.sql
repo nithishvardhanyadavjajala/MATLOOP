@@ -3,7 +3,7 @@
 -- hashes passwords with BCrypt and seeds demo records when the users table is empty.
 -- Password for all demo users below (when seeded by DataSeeder): Demo@1234
 
-USE loopora;
+USE loopora_db;
 
 INSERT IGNORE INTO users (id, name, email, password_hash, role, active) VALUES
 (1, 'Arjun Mehta', 'supplier@reloop.market', '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'SUPPLIER', TRUE),

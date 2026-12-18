@@ -138,7 +138,10 @@ export default function MaterialCard({ item, view = 'grid', onRequestClick }) {
           </div>
           <div className="flex items-center gap-2">
             <MapPin size={14} className="text-[#16A34A] shrink-0" />
-            <span className="truncate">{item.location}</span>
+            <span className="truncate">
+              {item.location}
+              {item.distanceKm != null ? ` (${item.distanceKm} km)` : ''}
+            </span>
           </div>
           <div className="flex items-center gap-2">
             <Truck size={14} className="text-[#16A34A] shrink-0" />

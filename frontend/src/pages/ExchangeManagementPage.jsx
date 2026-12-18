@@ -25,6 +25,9 @@ export default function ExchangeManagementPage() {
   const [verifyTarget, setVerifyTarget] = useState(null);
   const [verifyForm, setVerifyForm] = useState({ decision: 'VERIFIED', verifiedQty: '', notes: '' });
 
+  const [disputeTarget, setDisputeTarget] = useState(null);
+  const [disputeForm, setDisputeForm] = useState({ reason: '', notes: '' });
+
   const loadExchanges = () => {
     setLoading(true);
     exchangeService
@@ -87,13 +90,14 @@ export default function ExchangeManagementPage() {
     }
   };
 
-  const handleDispute = async (ex) => {
-    const reason = window.prompt('Enter dispute reason:', 'Damaged or mismatched material quantity');
-    if (!reason) return;
+  const handleDisputeSubmit = async (e) => {
+    e.preventDefault();
+    if (!disputeTarget) return;
     setError('');
     try {
-      await exchangeService.raiseDispute(ex.id, { reason, notes: '' });
-      setFeedback(`Exchange #${ex.id} marked DISPUTED for verifier review.`);
+      await exchangeService.raiseDispute(disputeTarget.id, disputeForm);
+      setFeedback(`Exchange #${disputeTarget.id} marked DISPUTED for verifier review.`);
+      setDisputeTarget(null);
       loadExchanges();
     } catch (err) {
       setError(getErrorMessage(err));
@@ -262,7 +266,14 @@ export default function ExchangeManagementPage() {
 
                   {(user?.role === 'SUPPLIER' || user?.role === 'BUYER') &&
                     !['VERIFIED', 'CANCELLED', 'DISPUTED'].includes(ex.status) && (
-                      <Button variant="danger" size="sm" onClick={() => handleDispute(ex)}>
+                      <Button
+                        variant="danger"
+                        size="sm"
+                        onClick={() => {
+                          setDisputeTarget(ex);
+                          setDisputeForm({ reason: 'Damaged or mismatched material quantity', notes: '' });
+                        }}
+                      >
                         <AlertTriangle size={14} /> Report Dispute
                       </Button>
                     )}
@@ -376,6 +387,36 @@ export default function ExchangeManagementPage() {
             <div className="flex justify-end gap-2 pt-2">
               <Button variant="outline" size="sm" onClick={() => setHandoverTarget(null)}>Cancel</Button>
               <Button type="submit" variant="dark" size="sm" disabled={proofUploading}>Confirm Quantity</Button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* Dispute Modal */}
+      {disputeTarget && (
+        <Modal title={`Report Dispute — Exchange #${disputeTarget.id}`} onClose={() => setDisputeTarget(null)}>
+          <form onSubmit={handleDisputeSubmit} className="space-y-3.5">
+            <div>
+              <label className="block text-xs font-semibold mb-1">Dispute Reason *</label>
+              <input
+                required
+                value={disputeForm.reason}
+                onChange={(e) => setDisputeForm({ ...disputeForm, reason: e.target.value })}
+                className="w-full rounded-lg border border-[#D4D7D1] px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold mb-1">Details</label>
+              <textarea
+                rows={2}
+                value={disputeForm.notes}
+                onChange={(e) => setDisputeForm({ ...disputeForm, notes: e.target.value })}
+                className="w-full rounded-lg border border-[#D4D7D1] px-3 py-2 text-sm"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button variant="outline" size="sm" onClick={() => setDisputeTarget(null)}>Cancel</Button>
+              <Button type="submit" variant="danger" size="sm">Submit Dispute</Button>
             </div>
           </form>
         </Modal>

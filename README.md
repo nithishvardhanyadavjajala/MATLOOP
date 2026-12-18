@@ -45,6 +45,10 @@ DB_USERNAME=reloop_user DB_PASSWORD="ReLoop@2026" ./mvnw spring-boot:run
 
 Backend runs on **http://localhost:8080**. On first startup against an empty database, `DataSeeder.java` populates demo accounts, materials, an active negotiation, a scheduled exchange, a verified exchange, and an open flag.
 
+OpenAPI / Swagger documentation:
+- Swagger UI: **http://localhost:8080/swagger-ui.html**
+- OpenAPI YAML Spec: **http://localhost:8080/v3/api-docs**
+
 Run backend automated tests:
 ```bash
 cd backend/loopora-backend

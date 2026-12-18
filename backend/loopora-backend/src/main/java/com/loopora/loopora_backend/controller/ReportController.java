@@ -10,6 +10,7 @@ import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
@@ -27,6 +28,7 @@ public class ReportController {
     }
 
     @GetMapping("/reports/circularity")
+    @PreAuthorize("hasAnyRole('SUPPLIER', 'BUYER', 'NETWORK_VERIFIER')")
     public ResponseEntity<CircularityReportResponse> getCircularityReport(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
@@ -35,6 +37,7 @@ public class ReportController {
     }
 
     @GetMapping("/reports/circularity/export")
+    @PreAuthorize("hasAnyRole('SUPPLIER', 'BUYER', 'NETWORK_VERIFIER')")
     public ResponseEntity<byte[]> exportCircularityCsv(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,

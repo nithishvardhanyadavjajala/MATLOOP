@@ -85,12 +85,17 @@ public class MaterialController {
             @RequestParam(required = false) String city,
             @RequestParam(required = false) String areaCode,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate availableBefore,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate pickupDate,
+            @RequestParam(required = false) Double lat,
+            @RequestParam(required = false) Double lng,
+            @RequestParam(required = false) Double maxDistanceKm,
             @RequestParam(required = false) MaterialStatus status,
             @RequestParam(defaultValue = "newest") String sort,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "12") int size) {
         return ResponseEntity.ok(PagedResponse.from(materialService.searchListings(
-                q, category, condition, minQty, city, areaCode, availableBefore, status, sort, page, size)));
+                q, category, condition, minQty, city, areaCode, availableBefore, pickupDate,
+                lat, lng, maxDistanceKm, status, sort, page, size)));
     }
 
     @GetMapping("/my")

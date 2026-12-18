@@ -264,8 +264,17 @@ export default function MaterialDetailsPage() {
               <Button to="/login" variant="dark" size="sm">Sign In to Request</Button>
             </div>
           ) : user.role !== 'BUYER' ? (
-            <div className="rounded-xl border border-[#E2E4DE] bg-[#F7F7F4] p-4 text-xs text-[#4A524D]">
-              Signed in as <strong>{formatLabel(user.role)}</strong>. Only Buyer accounts can submit material requests.
+            <div className="rounded-xl border border-[#E2E4DE] bg-[#F7F7F4] p-4 space-y-3 text-xs text-[#4A524D]">
+              <p>
+                Signed in as <strong>{formatLabel(user.role)}</strong>. Only Buyer accounts can submit material requests.
+              </p>
+              {user.id === item.supplierId &&
+                Number(item.reservedQuantity || 0) === 0 &&
+                !['ARCHIVED', 'SUSPENDED'].includes(item.status) && (
+                  <Button to={`/materials/${item.id}/edit`} variant="dark" size="sm">
+                    Edit This Listing
+                  </Button>
+                )}
             </div>
           ) : item.status !== 'ACTIVE' && item.status !== 'PARTIALLY_RESERVED' ? (
             <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-xs text-red-700">

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { LogIn, ArrowLeft } from 'lucide-react';
+import { LogIn, ArrowLeft, Eye, EyeOff } from 'lucide-react';
 import { authService } from '../services/authService';
 import { getErrorMessage } from '../services/api';
 import { useAuth } from '../context/AuthContext';
@@ -15,9 +15,10 @@ const DEMO_ACCOUNTS = [
 export default function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const { loginSuccess } = useAuth();
+  const { user, dashboardPath, loginSuccess } = useAuth();
   const navigate = useNavigate();
 
   const handleSubmit = async (e) => {
@@ -82,8 +83,15 @@ export default function Login() {
 
           <h1 className="font-display text-2xl font-extrabold text-[#111413]">Sign in to workspace</h1>
           <p className="text-xs text-[#5B635E] mt-1 mb-6">
-            Access Supplier, Buyer, or Network Verifier dashboards
+            Sign in with your registered organization email and password
           </p>
+
+          {user && (
+            <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-900 flex items-center justify-between gap-2">
+              <span>Signed in as <strong>{user.email}</strong></span>
+              <Link to={dashboardPath} className="font-semibold underline shrink-0">Open Dashboard</Link>
+            </div>
+          )}
 
           {error && (
             <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700">
@@ -111,15 +119,25 @@ export default function Login() {
               <label className="block text-xs font-semibold text-[#111413] mb-1.5" htmlFor="login-password">
                 Password
               </label>
-              <input
-                id="login-password"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter password"
-                required
-                className="w-full rounded-lg border border-[#D4D7D1] px-3.5 py-2.5 text-sm focus:border-[#111413] focus:outline-none"
-              />
+              <div className="relative">
+                <input
+                  id="login-password"
+                  type={showPassword ? 'text' : 'password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter password"
+                  required
+                  className="w-full rounded-lg border border-[#D4D7D1] px-3.5 py-2.5 pr-10 text-sm focus:border-[#111413] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((s) => !s)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#5B635E] hover:text-[#111413] cursor-pointer"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                </button>
+              </div>
             </div>
 
             <Button type="submit" variant="dark" size="lg" className="w-full" disabled={submitting}>
