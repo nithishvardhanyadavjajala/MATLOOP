@@ -1,6 +1,6 @@
 # MATLOOP — Materials deserve another life.
 
-MATLOOP is a full-stack B2B reusable materials marketplace connecting suppliers (manufacturers, event organizers, facilities) with buyers, repair workshops, and community reuse partners—backed by **React + Vite + Tailwind CSS + Framer Motion**, **Java 21 + Spring Boot**, **Spring Security JWT**, and **MySQL**.
+MATLOOP is a full-stack B2B reusable materials marketplace connecting suppliers (manufacturers, event organizers, facilities) with buyers, repair workshops, and community reuse partners—backed by **React + Vite + BootStrap CSS , **Java 21 + Spring Boot**, **Spring Security JWT**, and **MySQL**.
 
 ---
 
