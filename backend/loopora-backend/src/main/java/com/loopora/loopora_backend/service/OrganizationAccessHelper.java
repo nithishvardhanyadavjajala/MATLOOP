@@ -2,7 +2,6 @@ package com.loopora.loopora_backend.service;
 
 import com.loopora.loopora_backend.entity.BusinessProfile;
 import com.loopora.loopora_backend.entity.User;
-import com.loopora.loopora_backend.exception.EmailNotVerifiedException;
 import com.loopora.loopora_backend.exception.ForbiddenOperationException;
 import com.loopora.loopora_backend.repository.BusinessProfileRepository;
 import org.springframework.stereotype.Component;
@@ -54,9 +53,8 @@ public class OrganizationAccessHelper {
     }
 
     public void assertVerifiedAndDistinctOrganization(User actor, User counterparty, String sameOrgMessage) {
-        if (actor == null || !actor.isEmailVerified()) {
-            throw new EmailNotVerifiedException(
-                    "Your organization email must be verified before initiating purchases or exchanges.");
+        if (actor == null) {
+            throw new ForbiddenOperationException("Authenticated organization account is required");
         }
         if (isSameOrganization(actor, counterparty)) {
             throw new ForbiddenOperationException(sameOrgMessage);

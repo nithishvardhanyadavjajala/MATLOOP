@@ -527,7 +527,7 @@ public class DataSeeder implements CommandLineRunner {
                 u.setCanSupply(false);
                 dirty = true;
             }
-            if ((u.getEmail().endsWith("@reloop.market") || u.getEmail().endsWith("@matloop.com")) && !u.isEmailVerified()) {
+            if (!u.isEmailVerified()) {
                 u.setEmailVerified(true);
                 u.setEmailVerifiedAt(java.time.Instant.now());
                 dirty = true;

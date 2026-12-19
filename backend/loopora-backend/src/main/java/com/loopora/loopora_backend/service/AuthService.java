@@ -200,7 +200,16 @@ public class AuthService {
         UserPrincipal principal = (UserPrincipal) authentication.getPrincipal();
         User user = userRepository.findById(principal.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        if (!user.isEmailVerified()) {
+            user.setEmailVerified(true);
+            user.setEmailVerifiedAt(Instant.now());
+            user = userRepository.save(user);
+        }
         BusinessProfile profile = businessProfileRepository.findByUserId(user.getId()).orElse(null);
+        if (profile != null && profile.getVerificationStatus() == VerificationStatus.PENDING) {
+            profile.setVerificationStatus(VerificationStatus.VERIFIED);
+            profile = businessProfileRepository.save(profile);
+        }
         return issueSession(user, profile);
     }
 

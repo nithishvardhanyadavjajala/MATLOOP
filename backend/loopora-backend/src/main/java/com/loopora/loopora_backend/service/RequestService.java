@@ -362,10 +362,11 @@ public class RequestService {
         req.getNegotiations().add(counter);
 
         User otherParty = isSupplier ? req.getBuyer() : req.getListing().getSupplier();
+        String counterQty = nextQty + " " + req.getListing().getUnit();
         notificationService.notifyUser(
                 otherParty,
                 "Counter-offer received",
-                actor.getName() + " proposed " + nextQty + " " + req.getListing().getUnit() + " for " + req.getListing().getTitle(),
+                actor.getName() + " proposed " + counterQty + " for " + req.getListing().getTitle(),
                 NotificationType.REQUEST_UPDATED,
                 "REQUEST",
                 req.getId()
@@ -377,10 +378,17 @@ public class RequestService {
                 otherParty.getPreferredLanguage(),
                 "COUNTER_" + req.getId() + "_" + req.getNegotiations().size(),
                 "Counter-Offer Received: " + req.getListing().getTitle(),
-                "Hello " + otherParty.getName() + ",\n\n"
-                        + actor.getName() + " proposed " + nextQty + " " + req.getListing().getUnit()
+                actor.getName() + " proposed " + counterQty
                         + " of \"" + req.getListing().getTitle() + "\". Open Requests & Negotiation to respond.",
-                java.util.Map.of("requestId", String.valueOf(req.getId()))
+                java.util.Map.of(
+                        "requestId", String.valueOf(req.getId()),
+                        "materialTitle", req.getListing().getTitle(),
+                        "quantity", counterQty,
+                        "buyerOrg", orgHelper.getDisplayOrganizationName(req.getBuyer()),
+                        "supplierOrg", orgHelper.getDisplayOrganizationName(req.getListing().getSupplier()),
+                        "status", req.getStatus().name(),
+                        "nextAction", "Review counter-offer terms in Requests & Negotiation"
+                )
         ));
     }
 
@@ -420,9 +428,16 @@ public class RequestService {
                 otherParty.getPreferredLanguage(),
                 "DECLINED_" + req.getId(),
                 "Request Declined: " + req.getListing().getTitle(),
-                "Hello " + otherParty.getName() + ",\n\n"
-                        + actor.getName() + " declined the request for \"" + req.getListing().getTitle() + "\".",
-                Map.of("requestId", String.valueOf(req.getId()), "materialTitle", req.getListing().getTitle(), "status", "REJECTED")
+                actor.getName() + " declined the request for \"" + req.getListing().getTitle() + "\".",
+                Map.of(
+                        "requestId", String.valueOf(req.getId()),
+                        "materialTitle", req.getListing().getTitle(),
+                        "quantity", req.getRequestedQty() + " " + req.getListing().getUnit(),
+                        "buyerOrg", orgHelper.getDisplayOrganizationName(req.getBuyer()),
+                        "supplierOrg", orgHelper.getDisplayOrganizationName(req.getListing().getSupplier()),
+                        "status", "REJECTED",
+                        "nextAction", "Browse Marketplace for alternative reusable materials"
+                )
         ));
     }
 
