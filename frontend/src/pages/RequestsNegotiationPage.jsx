@@ -52,11 +52,9 @@ export default function RequestsNegotiationPage() {
     const buyerTurn = req.status === 'COUNTERED_BY_SUPPLIER';
     const open = ['PENDING', 'COUNTERED_BY_SUPPLIER', 'COUNTERED_BY_BUYER'].includes(req.status);
 
-    const isNegotiable = req.pricingMode === 'NEGOTIABLE';
-
     return {
       accept: open && ((isSupplier && supplierTurn) || (isBuyer && buyerTurn)),
-      counter: isNegotiable && open && ((isSupplier && supplierTurn) || (isBuyer && buyerTurn)),
+      counter: open && ((isSupplier && supplierTurn) || (isBuyer && buyerTurn)),
       reject: open && ((isSupplier && supplierTurn) || (isBuyer && buyerTurn)),
       cancel: open && isBuyer,
     };
@@ -265,14 +263,18 @@ export default function RequestsNegotiationPage() {
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold mb-1">{t('requestsPage.counterQuote')}</label>
+                      <label className="block text-xs font-semibold mb-1">
+                        {t('requestsPage.counterQuote')}
+                        {selected.pricingMode !== 'NEGOTIABLE' && ' (Locked)'}
+                      </label>
                       <input
                         type="number"
                         step="0.01"
                         min="0"
+                        disabled={selected.pricingMode !== 'NEGOTIABLE'}
                         value={counterForm.proposedPrice}
                         onChange={(e) => setCounterForm({ ...counterForm, proposedPrice: e.target.value })}
-                        className="w-full rounded-lg border border-[#E2E3DC] dark:border-[#2D3932] bg-white dark:bg-[#1B2520] text-[#171B19] dark:text-[#F2F4EF] px-3 py-2 text-sm"
+                        className="w-full rounded-lg border border-[#E2E3DC] dark:border-[#2D3932] bg-white dark:bg-[#1B2520] text-[#171B19] dark:text-[#F2F4EF] px-3 py-2 text-sm disabled:opacity-60"
                       />
                     </div>
                   </div>

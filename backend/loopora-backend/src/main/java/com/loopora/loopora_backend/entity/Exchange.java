@@ -103,6 +103,48 @@ public class Exchange {
     @Column(name = "completed_at")
     private LocalDateTime completedAt;
 
+    @Column(name = "dispute_photo_url", length = 500)
+    private String disputePhotoUrl;
+
+    @Column(name = "dispute_reason", length = 500)
+    private String disputeReason;
+
+    @Column(name = "dispute_notes", columnDefinition = "TEXT")
+    private String disputeNotes;
+
+    @Column(name = "dispute_raised_at")
+    private Instant disputeRaisedAt;
+
+    @Column(name = "verifier_intimated_at")
+    private Instant verifierIntimatedAt;
+
+    @Column(name = "verifier_intimation_message", columnDefinition = "TEXT")
+    private String verifierIntimationMessage;
+
+    @Column(name = "verifier_requested_resolution", length = 40)
+    private String verifierRequestedResolution;
+
+    @Column(name = "supplier_dispute_response", columnDefinition = "TEXT")
+    private String supplierDisputeResponse;
+
+    @Column(name = "supplier_dispute_action", length = 40)
+    private String supplierDisputeAction;
+
+    @Column(name = "supplier_responded_at")
+    private Instant supplierRespondedAt;
+
+    @Column(name = "dispute_escalation_level", nullable = false)
+    private int disputeEscalationLevel = 0;
+
+    @Column(name = "management_refund_issued", nullable = false)
+    private boolean managementRefundIssued = false;
+
+    @Column(name = "management_refund_amount", precision = 12, scale = 2)
+    private BigDecimal managementRefundAmount;
+
+    @Column(name = "management_refund_at")
+    private Instant managementRefundAt;
+
     @OneToOne(mappedBy = "exchange", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
     private HandoverProof handoverProof;
 
@@ -205,6 +247,48 @@ public class Exchange {
 
     public LocalDateTime getCompletedAt() { return completedAt; }
     public void setCompletedAt(LocalDateTime completedAt) { this.completedAt = completedAt; }
+
+    public String getDisputePhotoUrl() { return disputePhotoUrl; }
+    public void setDisputePhotoUrl(String disputePhotoUrl) { this.disputePhotoUrl = disputePhotoUrl; }
+
+    public String getDisputeReason() { return disputeReason; }
+    public void setDisputeReason(String disputeReason) { this.disputeReason = disputeReason; }
+
+    public String getDisputeNotes() { return disputeNotes; }
+    public void setDisputeNotes(String disputeNotes) { this.disputeNotes = disputeNotes; }
+
+    public Instant getDisputeRaisedAt() { return disputeRaisedAt; }
+    public void setDisputeRaisedAt(Instant disputeRaisedAt) { this.disputeRaisedAt = disputeRaisedAt; }
+
+    public Instant getVerifierIntimatedAt() { return verifierIntimatedAt; }
+    public void setVerifierIntimatedAt(Instant verifierIntimatedAt) { this.verifierIntimatedAt = verifierIntimatedAt; }
+
+    public String getVerifierIntimationMessage() { return verifierIntimationMessage; }
+    public void setVerifierIntimationMessage(String verifierIntimationMessage) { this.verifierIntimationMessage = verifierIntimationMessage; }
+
+    public String getVerifierRequestedResolution() { return verifierRequestedResolution; }
+    public void setVerifierRequestedResolution(String verifierRequestedResolution) { this.verifierRequestedResolution = verifierRequestedResolution; }
+
+    public String getSupplierDisputeResponse() { return supplierDisputeResponse; }
+    public void setSupplierDisputeResponse(String supplierDisputeResponse) { this.supplierDisputeResponse = supplierDisputeResponse; }
+
+    public String getSupplierDisputeAction() { return supplierDisputeAction; }
+    public void setSupplierDisputeAction(String supplierDisputeAction) { this.supplierDisputeAction = supplierDisputeAction; }
+
+    public Instant getSupplierRespondedAt() { return supplierRespondedAt; }
+    public void setSupplierRespondedAt(Instant supplierRespondedAt) { this.supplierRespondedAt = supplierRespondedAt; }
+
+    public int getDisputeEscalationLevel() { return disputeEscalationLevel; }
+    public void setDisputeEscalationLevel(int disputeEscalationLevel) { this.disputeEscalationLevel = disputeEscalationLevel; }
+
+    public boolean isManagementRefundIssued() { return managementRefundIssued; }
+    public void setManagementRefundIssued(boolean managementRefundIssued) { this.managementRefundIssued = managementRefundIssued; }
+
+    public BigDecimal getManagementRefundAmount() { return managementRefundAmount; }
+    public void setManagementRefundAmount(BigDecimal managementRefundAmount) { this.managementRefundAmount = managementRefundAmount; }
+
+    public Instant getManagementRefundAt() { return managementRefundAt; }
+    public void setManagementRefundAt(Instant managementRefundAt) { this.managementRefundAt = managementRefundAt; }
 
     public HandoverProof getHandoverProof() { return handoverProof; }
     public void setHandoverProof(HandoverProof handoverProof) { this.handoverProof = handoverProof; }

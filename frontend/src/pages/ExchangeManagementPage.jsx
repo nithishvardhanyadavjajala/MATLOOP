@@ -42,7 +42,11 @@ export default function ExchangeManagementPage() {
   const [verifyForm, setVerifyForm] = useState({ decision: 'VERIFIED', verifiedQty: '', notes: '' });
 
   const [disputeTarget, setDisputeTarget] = useState(null);
-  const [disputeForm, setDisputeForm] = useState({ reason: '', notes: '' });
+  const [disputeForm, setDisputeForm] = useState({ reason: '', notes: '', photoUrl: '' });
+  const [disputePhotoUploading, setDisputePhotoUploading] = useState(false);
+
+  const [disputeRespondTarget, setDisputeRespondTarget] = useState(null);
+  const [disputeRespondForm, setDisputeRespondForm] = useState({ action: 'REPLACE_EXCHANGE', responseMessage: '' });
 
   const [cancelTarget, setCancelTarget] = useState(null);
   const [cancelReason, setCancelReason] = useState('');
@@ -210,11 +214,29 @@ export default function ExchangeManagementPage() {
   const handleDisputeSubmit = async (e) => {
     e.preventDefault();
     if (!disputeTarget) return;
+    if (!disputeForm.photoUrl) {
+      setError('Please upload a photo of the received product before submitting a dispute.');
+      return;
+    }
     setError('');
     try {
       await exchangeService.raiseDispute(disputeTarget.id, disputeForm);
-      setFeedback(`Exchange #${disputeTarget.id} marked DISPUTED for verifier review.`);
+      setFeedback(`Exchange #${disputeTarget.id} marked DISPUTED with product photo for Network Verifier review.`);
       setDisputeTarget(null);
+      loadExchanges();
+    } catch (err) {
+      setError(getErrorMessage(err));
+    }
+  };
+
+  const handleDisputeRespondSubmit = async (e) => {
+    e.preventDefault();
+    if (!disputeRespondTarget) return;
+    setError('');
+    try {
+      await exchangeService.respondToDispute(disputeRespondTarget.id, disputeRespondForm);
+      setFeedback(`Dispute response submitted for Exchange #${disputeRespondTarget.id}.`);
+      setDisputeRespondTarget(null);
       loadExchanges();
     } catch (err) {
       setError(getErrorMessage(err));
@@ -402,7 +424,58 @@ export default function ExchangeManagementPage() {
                   </div>
                 </div>
 
-                {ex.handoverProof?.discrepancyDetected && (
+                {(ex.status === 'DISPUTED' || ex.disputePhotoUrl || ex.verifierIntimatedAt || ex.managementRefundIssued) && (
+                  <div className="rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50/70 dark:bg-red-950/30 p-4 space-y-2.5 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <strong className="text-red-800 dark:text-red-300 flex items-center gap-1.5">
+                        <AlertTriangle size={14} /> Dispute &amp; Verifier Resolution Details
+                      </strong>
+                      {ex.disputeEscalationLevel > 0 && (
+                        <span className="rounded-full bg-red-700 text-white px-2.5 py-0.5 text-[10px] font-mono-spec font-semibold">
+                          {ex.disputeEscalationLevel === 1
+                            ? '24h Warning Issued'
+                            : ex.disputeEscalationLevel === 2
+                            ? '48h 1-Month Ban Active'
+                            : '7d Permanent Blacklist + Management Refund'}
+                        </span>
+                      )}
+                    </div>
+                    {ex.disputeReason && (
+                      <div className="text-[#171B19] dark:text-[#F2F4EF]">
+                        <strong>Buyer Reason:</strong> {ex.disputeReason}
+                        {ex.disputeNotes ? ` — ${ex.disputeNotes}` : ''}
+                      </div>
+                    )}
+                    {ex.disputePhotoUrl && (
+                      <div>
+                        <span className="text-[#737B76] dark:text-[#A8B2AA] block mb-1">Uploaded Product Photo:</span>
+                        <img
+                          src={ex.disputePhotoUrl}
+                          alt="Disputed product"
+                          className="h-28 w-40 object-cover rounded-lg border border-[#E2E3DC] dark:border-[#2D3932]"
+                        />
+                      </div>
+                    )}
+                    {ex.verifierIntimationMessage && (
+                      <div className="rounded-lg bg-white/80 dark:bg-[#151D1A] border border-amber-200 dark:border-amber-800 p-2.5 text-amber-900 dark:text-amber-200">
+                        <strong>Verifier Notice ({ex.verifierRequestedResolution || 'EXCHANGE_OR_REFUND'}):</strong>{' '}
+                        {ex.verifierIntimationMessage}
+                      </div>
+                    )}
+                    {ex.supplierDisputeResponse && (
+                      <div className="rounded-lg bg-white/80 dark:bg-[#151D1A] border border-emerald-200 dark:border-emerald-800 p-2.5 text-emerald-900 dark:text-emerald-200">
+                        <strong>Supplier Response ({ex.supplierDisputeAction}):</strong> {ex.supplierDisputeResponse}
+                      </div>
+                    )}
+                    {ex.managementRefundIssued && (
+                      <div className="rounded-lg bg-emerald-900 text-white p-2.5 font-semibold">
+                        Management Refund Issued: {ex.currency || 'INR'} {ex.managementRefundAmount ?? 0}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {ex.handoverProof?.discrepancyDetected && !ex.disputePhotoUrl && (
                   <div className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700 flex items-center gap-2">
                     <AlertTriangle size={15} className="shrink-0" />
                     <span>
@@ -473,12 +546,28 @@ export default function ExchangeManagementPage() {
                         size="sm"
                         onClick={() => {
                           setDisputeTarget(ex);
-                          setDisputeForm({ reason: 'Product quality or quantity feedback', notes: '' });
+                          setDisputeForm({ reason: 'Product quality or quantity feedback', notes: '', photoUrl: '' });
                         }}
                       >
                         <AlertTriangle size={14} /> {t('exchangesPage.disputeBtn')}
                       </Button>
                     )}
+
+                  {isSupplierActor && ex.status === 'DISPUTED' && (
+                    <Button
+                      variant="dark"
+                      size="sm"
+                      onClick={() => {
+                        setDisputeRespondTarget(ex);
+                        setDisputeRespondForm({
+                          action: ex.supplierDisputeAction || 'REPLACE_EXCHANGE',
+                          responseMessage: ex.supplierDisputeResponse || '',
+                        });
+                      }}
+                    >
+                      <ShieldCheck size={14} /> Respond to Dispute
+                    </Button>
+                  )}
 
                   {canVerify && (
                     <Button
@@ -594,18 +683,48 @@ export default function ExchangeManagementPage() {
         </Modal>
       )}
 
-      {/* Dispute Modal */}
+      {/* Dispute Modal (Buyer uploads photo + reason) */}
       {disputeTarget && (
         <Modal title={`${t('exchangesPage.disputeModalTitle')} — #${disputeTarget.id}`} onClose={() => setDisputeTarget(null)}>
           <form onSubmit={handleDisputeSubmit} className="space-y-3.5">
             <div>
-              <label className="block text-xs font-semibold mb-1">{t('exchangesPage.disputeReason')}</label>
+              <label className="block text-xs font-semibold mb-1">{t('exchangesPage.disputeReason')} *</label>
               <input
                 required
                 value={disputeForm.reason}
                 onChange={(e) => setDisputeForm({ ...disputeForm, reason: e.target.value })}
+                placeholder="Describe damaged, wrong, or missing material"
                 className={inputClass}
               />
+            </div>
+            <div>
+              <label className="flex items-center gap-1.5 text-xs font-semibold mb-1">
+                <Upload size={13} /> Upload Photo of Received Product *
+              </label>
+              <input
+                type="file"
+                accept="image/*"
+                required={!disputeForm.photoUrl}
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  setDisputePhotoUploading(true);
+                  setError('');
+                  try {
+                    const res = await exchangeService.uploadProof(disputeTarget.id, file);
+                    setDisputeForm((prev) => ({ ...prev, photoUrl: res.proofUrl }));
+                  } catch (err) {
+                    setError(getErrorMessage(err));
+                  } finally {
+                    setDisputePhotoUploading(false);
+                  }
+                }}
+                className="w-full rounded-lg border border-[#E2E3DC] dark:border-[#2D3932] bg-white dark:bg-[#151D1A] px-3 py-2 text-xs"
+              />
+              {disputePhotoUploading && <span className="text-xs text-[#737B76]">Uploading product photo...</span>}
+              {disputeForm.photoUrl && (
+                <img src={disputeForm.photoUrl} alt="Uploaded dispute" className="mt-2 h-24 w-36 object-cover rounded-lg border border-[#E2E3DC]" />
+              )}
             </div>
             <div>
               <label className="block text-xs font-semibold mb-1">{t('common.notes')}</label>
@@ -618,7 +737,49 @@ export default function ExchangeManagementPage() {
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <Button variant="outline" size="sm" onClick={() => setDisputeTarget(null)}>{t('common.cancel')}</Button>
-              <Button type="submit" variant="danger" size="sm">{t('exchangesPage.disputeBtn')}</Button>
+              <Button type="submit" variant="danger" size="sm" disabled={disputePhotoUploading}>
+                {t('exchangesPage.disputeBtn')}
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* Supplier Dispute Response Panel */}
+      {disputeRespondTarget && (
+        <Modal title={`Supplier Dispute Response — Exchange #${disputeRespondTarget.id}`} onClose={() => setDisputeRespondTarget(null)}>
+          <form onSubmit={handleDisputeRespondSubmit} className="space-y-3.5">
+            {disputeRespondTarget.verifierIntimationMessage && (
+              <div className="rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 p-3 text-xs text-amber-900 dark:text-amber-200">
+                <strong>Verifier Intimation:</strong> {disputeRespondTarget.verifierIntimationMessage}
+              </div>
+            )}
+            <div>
+              <label className="block text-xs font-semibold mb-1">Resolution Action *</label>
+              <select
+                value={disputeRespondForm.action}
+                onChange={(e) => setDisputeRespondForm({ ...disputeRespondForm, action: e.target.value })}
+                className={inputClass}
+              >
+                <option value="REPLACE_EXCHANGE">Offer Replacement Exchange</option>
+                <option value="ISSUE_REFUND">Approve Refund</option>
+                <option value="CONTEST">Contest / Provide Evidence</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold mb-1">Response Message to Verifier &amp; Buyer *</label>
+              <textarea
+                rows={3}
+                required
+                value={disputeRespondForm.responseMessage}
+                onChange={(e) => setDisputeRespondForm({ ...disputeRespondForm, responseMessage: e.target.value })}
+                placeholder="Explain replacement schedule, refund confirmation, or evidence..."
+                className={inputClass}
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button variant="outline" size="sm" onClick={() => setDisputeRespondTarget(null)}>{t('common.cancel')}</Button>
+              <Button type="submit" variant="dark" size="sm">Submit Dispute Response</Button>
             </div>
           </form>
         </Modal>
@@ -717,7 +878,7 @@ export default function ExchangeManagementPage() {
               </strong>
             </div>
 
-            {(user?.id === trackingTarget.supplierId || user?.id === trackingTarget.buyerId) && (
+            {user?.id === trackingTarget.supplierId && (
               <div className="rounded-xl border border-[#E2E3DC] dark:border-[#2D3932] bg-white dark:bg-[#1B2520] p-3.5 space-y-3">
                 <div className="font-semibold text-[#171B19] dark:text-[#F2F4EF] flex items-center gap-1.5">
                   <KeyRound size={14} className="text-[#234E4B] dark:text-[#B5F36A]" /> Handover Security OTP
@@ -730,7 +891,7 @@ export default function ExchangeManagementPage() {
                       setError('');
                       try {
                         const res = await exchangeService.generateDeliveryOtp(trackingTarget.id);
-                        setFeedback(`6-digit OTP emailed to buyer (${res.sentToEmail}).`);
+                        setFeedback(`6-digit OTP sent to buyer (${res.sentToEmail}) via Email and In-App Notification.`);
                         openTrackingModal(trackingTarget);
                       } catch (err) {
                         setError(getErrorMessage(err));
@@ -740,7 +901,7 @@ export default function ExchangeManagementPage() {
                     Email 6-Digit OTP to Buyer
                   </Button>
                 </div>
-                {user?.id === trackingTarget.supplierId && !trackingData?.otpStatus?.otpVerified && (
+                {!trackingData?.otpStatus?.otpVerified && (
                   <form
                     onSubmit={async (e) => {
                       e.preventDefault();
@@ -770,6 +931,13 @@ export default function ExchangeManagementPage() {
                     <Button type="submit" variant="dark" size="sm">Verify OTP</Button>
                   </form>
                 )}
+              </div>
+            )}
+
+            {user?.id === trackingTarget.buyerId && (
+              <div className="rounded-xl border border-[#E2E3DC] dark:border-[#2D3932] bg-[#F5F2EC] dark:bg-[#151D1A] p-3.5 text-xs text-[#737B76] dark:text-[#A8B2AA]">
+                <strong className="text-[#171B19] dark:text-[#F2F4EF] block mb-1">Buyer Handover Verification Code</strong>
+                The supplier will send a 6-digit verification code to your Email and In-App Notifications (valid for 10 minutes). Tell that code to the supplier at physical handover to confirm delivery.
               </div>
             )}
 

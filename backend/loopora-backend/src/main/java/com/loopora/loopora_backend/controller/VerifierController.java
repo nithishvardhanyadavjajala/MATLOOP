@@ -18,6 +18,7 @@ import com.loopora.loopora_backend.security.SecurityUtils;
 import com.loopora.loopora_backend.service.AuditLogService;
 import com.loopora.loopora_backend.service.EmailNotificationService;
 import com.loopora.loopora_backend.service.ModerationAndVerificationService;
+import com.loopora.loopora_backend.service.PlatformSchedulerService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.springframework.beans.factory.annotation.Value;
@@ -45,6 +46,7 @@ public class VerifierController {
     private final StoredFileRepository storedFileRepository;
     private final EmailNotificationService emailNotificationService;
     private final AuditLogService auditLogService;
+    private final PlatformSchedulerService schedulerService;
     private final SecurityUtils securityUtils;
 
     @PersistenceContext
@@ -80,6 +82,7 @@ public class VerifierController {
             StoredFileRepository storedFileRepository,
             EmailNotificationService emailNotificationService,
             AuditLogService auditLogService,
+            PlatformSchedulerService schedulerService,
             SecurityUtils securityUtils) {
         this.moderationService = moderationService;
         this.userRepository = userRepository;
@@ -89,7 +92,33 @@ public class VerifierController {
         this.storedFileRepository = storedFileRepository;
         this.emailNotificationService = emailNotificationService;
         this.auditLogService = auditLogService;
+        this.schedulerService = schedulerService;
         this.securityUtils = securityUtils;
+    }
+
+    @PostMapping("/exchanges/{id}/intimate")
+    public ResponseEntity<?> intimateSupplier(
+            @PathVariable Long id,
+            @RequestBody(required = false) Map<String, String> body) {
+        String message = body != null ? body.get("message") : null;
+        String requestedResolution = body != null ? body.get("requestedResolution") : null;
+        return ResponseEntity.ok(moderationService.intimateSupplierOnDispute(
+                securityUtils.getCurrentUser().getId(), id, message, requestedResolution));
+    }
+
+    @PostMapping("/exchanges/{id}/management-refund")
+    public ResponseEntity<?> issueManagementRefund(
+            @PathVariable Long id,
+            @RequestBody(required = false) Map<String, String> body) {
+        String notes = body != null ? body.get("notes") : null;
+        return ResponseEntity.ok(moderationService.issueManagementRefund(
+                securityUtils.getCurrentUser().getId(), id, notes));
+    }
+
+    @PostMapping("/disputes/run-sla")
+    public ResponseEntity<Map<String, Object>> runDisputeSla() {
+        int count = schedulerService.processDisputeEscalations(Instant.now());
+        return ResponseEntity.ok(Map.of("escalatedCount", count, "checkedAt", Instant.now()));
     }
 
     @GetMapping("/health")

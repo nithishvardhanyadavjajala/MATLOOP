@@ -45,6 +45,18 @@ public class User {
     @Column(name = "preferred_language", length = 10)
     private String preferredLanguage = "en";
 
+    @Column(name = "warning_count", nullable = false)
+    private int warningCount = 0;
+
+    @Column(name = "suspended_until")
+    private Instant suspendedUntil;
+
+    @Column(name = "blacklisted", nullable = false)
+    private boolean blacklisted = false;
+
+    @Column(name = "ban_reason", length = 500)
+    private String banReason;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -118,6 +130,18 @@ public class User {
         return preferredLanguage != null && !preferredLanguage.isBlank() ? preferredLanguage : "en";
     }
     public void setPreferredLanguage(String preferredLanguage) { this.preferredLanguage = preferredLanguage; }
+
+    public int getWarningCount() { return warningCount; }
+    public void setWarningCount(int warningCount) { this.warningCount = warningCount; }
+
+    public Instant getSuspendedUntil() { return suspendedUntil; }
+    public void setSuspendedUntil(Instant suspendedUntil) { this.suspendedUntil = suspendedUntil; }
+
+    public boolean isBlacklisted() { return blacklisted; }
+    public void setBlacklisted(boolean blacklisted) { this.blacklisted = blacklisted; }
+
+    public String getBanReason() { return banReason; }
+    public void setBanReason(String banReason) { this.banReason = banReason; }
 
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }

@@ -19,6 +19,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Locale;
@@ -361,6 +362,113 @@ public class ModerationAndVerificationService {
         ));
 
         return exchangeService.toResponse(exchange);
+    }
+
+    @Transactional
+    public ExchangeResponse intimateSupplierOnDispute(Long verifierId, Long exchangeId, String message, String requestedResolution) {
+        User verifier = userRepository.findById(verifierId)
+                .orElseThrow(() -> new ResourceNotFoundException("Verifier not found"));
+        if (verifier.getRole() != UserRole.NETWORK_VERIFIER) {
+            throw new ForbiddenOperationException("Only network verifiers can intimate suppliers on disputes");
+        }
+        Exchange exchange = exchangeRepository.findByIdForUpdate(exchangeId)
+                .orElseThrow(() -> new ResourceNotFoundException("Exchange not found"));
+        if (exchange.getStatus() != ExchangeStatus.DISPUTED) {
+            throw new ConflictException("Only DISPUTED exchanges can be intimated to the supplier");
+        }
+        String resType = (requestedResolution != null && !requestedResolution.isBlank())
+                ? requestedResolution.trim().toUpperCase(Locale.ROOT)
+                : "EXCHANGE_OR_REFUND";
+        String msgText = (message != null && !message.isBlank())
+                ? message.trim()
+                : "Please resolve the buyer's dispute by offering a replacement exchange or refund within 24 hours. Failure to respond results in a warning at 24h, a 1-month selling ban with suspended listings at 48h, and permanent account blacklisting with management refund at 7 days.";
+
+        exchange.setVerifierIntimatedAt(Instant.now());
+        exchange.setVerifierIntimationMessage(msgText);
+        exchange.setVerifierRequestedResolution(resType);
+        exchange.setDisputeEscalationLevel(0);
+        Exchange saved = exchangeRepository.save(exchange);
+
+        User supplier = exchange.getSupplier();
+        String qtyDisplay = exchange.getAgreedQty() + " " + exchange.getListing().getUnit();
+        notificationService.notifyUser(
+                supplier,
+                "Verifier Dispute Notice: EX-" + exchangeId,
+                msgText,
+                NotificationType.DISPUTE,
+                "EXCHANGE",
+                exchangeId,
+                "/exchanges?exchangeId=" + exchangeId,
+                null
+        );
+        eventPublisher.publishEvent(new EmailDispatchRequestedEvent(
+                "EXCHANGE_DISPUTE",
+                supplier.getEmail(),
+                supplier.getName(),
+                supplier.getPreferredLanguage(),
+                "VER_INTIMATE_" + exchangeId + "_" + System.nanoTime(),
+                "URGENT Verifier Dispute Notice — Exchange #" + exchangeId,
+                msgText,
+                java.util.Map.of(
+                        "exchangeId", String.valueOf(exchangeId),
+                        "materialTitle", exchange.getListing().getTitle(),
+                        "quantity", qtyDisplay,
+                        "buyerOrg", exchange.getBuyer().getName(),
+                        "supplierOrg", supplier.getName(),
+                        "status", "DISPUTED — ACTION REQUIRED (" + resType + ")",
+                        "nextAction", "Respond in Exchanges -> Dispute Panel within 24h (Warning at 24h, 1-month ban at 48h, permanent blacklist at 7d)"
+                )
+        ));
+        auditLogService.record(verifier, "VERIFIER_INTIMATED_SUPPLIER", "EXCHANGE", exchangeId,
+                "EX-" + exchangeId, "DISPUTED", resType, msgText);
+        return exchangeService.toResponse(saved);
+    }
+
+    @Transactional
+    public ExchangeResponse issueManagementRefund(Long verifierId, Long exchangeId, String notes) {
+        User verifier = userRepository.findById(verifierId)
+                .orElseThrow(() -> new ResourceNotFoundException("Verifier not found"));
+        if (verifier.getRole() != UserRole.NETWORK_VERIFIER) {
+            throw new ForbiddenOperationException("Only network verifiers can issue management refunds");
+        }
+        Exchange exchange = exchangeRepository.findByIdForUpdate(exchangeId)
+                .orElseThrow(() -> new ResourceNotFoundException("Exchange not found"));
+        if (exchange.getStatus() != ExchangeStatus.DISPUTED) {
+            throw new ConflictException("Management refund can only be issued on a DISPUTED exchange");
+        }
+
+        BigDecimal unitPrice = exchange.getRequest().getQuotedPrice() != null
+                ? exchange.getRequest().getQuotedPrice()
+                : (exchange.getListing().getUnitPrice() != null ? exchange.getListing().getUnitPrice() : BigDecimal.ZERO);
+        BigDecimal refundAmt = unitPrice.multiply(exchange.getAgreedQty());
+
+        exchange.setManagementRefundIssued(true);
+        exchange.setManagementRefundAmount(refundAmt);
+        exchange.setManagementRefundAt(Instant.now());
+        exchange.setStatus(ExchangeStatus.CANCELLED);
+        exchange.setTrackingStatus(DeliveryTrackingStatus.CANCELLED);
+        exchange.setVerifiedQty(BigDecimal.ZERO);
+        deliveryService.invalidateActiveOtps(exchange.getId());
+        Exchange saved = exchangeRepository.save(exchange);
+
+        ExchangeVerification ev = new ExchangeVerification();
+        ev.setExchange(exchange);
+        ev.setVerifier(verifier);
+        ev.setDecision(VerificationDecision.REJECTED);
+        ev.setVerifiedQty(BigDecimal.ZERO);
+        ev.setNotes("Management refund issued (" + refundAmt + "). " + (notes != null ? notes.trim() : ""));
+        ev.setVerifiedAt(LocalDateTime.now());
+        verificationRepository.save(ev);
+
+        String msg = "Management issued a full refund of INR " + refundAmt + " for disputed Exchange #" + exchangeId + ".";
+        notificationService.notifyUser(exchange.getBuyer(), "Management refund issued", msg,
+                NotificationType.DISPUTE, "EXCHANGE", exchangeId, "/exchanges?exchangeId=" + exchangeId, null);
+        notificationService.notifyUser(exchange.getSupplier(), "Dispute closed with management refund", msg,
+                NotificationType.DISPUTE, "EXCHANGE", exchangeId, "/exchanges?exchangeId=" + exchangeId, null);
+
+        auditLogService.record(verifier, "MANAGEMENT_REFUND_ISSUED", "EXCHANGE", exchangeId,
+                "EX-" + exchangeId, "DISPUTED", "CANCELLED_REFUNDED", ev.getNotes());
+        return exchangeService.toResponse(saved);
     }
 
     @Transactional(readOnly = true)

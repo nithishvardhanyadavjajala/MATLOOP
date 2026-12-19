@@ -41,6 +41,10 @@ export const exchangeService = {
     const { data } = await api.post(`/exchanges/${exchangeId}/dispute`, payload);
     return data;
   },
+  async respondToDispute(exchangeId, payload) {
+    const { data } = await api.post(`/exchanges/${exchangeId}/dispute-respond`, payload);
+    return data;
+  },
   async cancelExchange(exchangeId, reason) {
     const { data } = await api.post(`/exchanges/${exchangeId}/cancel`, { reason });
     return data;
@@ -131,6 +135,18 @@ export const exchangeService = {
       if (v !== '' && v !== null && v !== undefined) clean[k] = v;
     });
     const { data } = await api.get('/verifier/audit-history', { params: clean });
+    return data;
+  },
+  async intimateSupplier(exchangeId, payload) {
+    const { data } = await api.post(`/verifier/exchanges/${exchangeId}/intimate`, payload);
+    return data;
+  },
+  async issueManagementRefund(exchangeId, notes) {
+    const { data } = await api.post(`/verifier/exchanges/${exchangeId}/management-refund`, { notes });
+    return data;
+  },
+  async runDisputeSla() {
+    const { data } = await api.post('/verifier/disputes/run-sla');
     return data;
   },
 };

@@ -75,6 +75,12 @@ public class MaterialService {
         if (supplier.getRole() != UserRole.SUPPLIER) {
             throw new ForbiddenOperationException("Only suppliers can create material listings");
         }
+        if (supplier.isBlacklisted() || !supplier.isActive()) {
+            throw new ForbiddenOperationException("Your account is permanently blacklisted and cannot sell materials.");
+        }
+        if (supplier.getSuspendedUntil() != null && supplier.getSuspendedUntil().isAfter(java.time.Instant.now())) {
+            throw new ForbiddenOperationException("Your selling privileges are suspended until " + supplier.getSuspendedUntil() + " due to an unresolved dispute.");
+        }
 
         validateSafetyAndDates(req);
 

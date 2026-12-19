@@ -73,6 +73,12 @@ export default function VerifierWorkspacePage() {
   const [verifyModal, setVerifyModal] = useState(null); // { kind: 'EXCHANGE' | 'DIRECT', item }
   const [verifyForm, setVerifyForm] = useState({ decision: 'VERIFIED', verifiedQty: '', notes: '' });
 
+  const [intimateModal, setIntimateModal] = useState(null);
+  const [intimateForm, setIntimateForm] = useState({
+    requestedResolution: 'EXCHANGE_OR_REFUND',
+    message: 'Please resolve the buyer dispute by offering a replacement exchange or refund within 24 hours. Failure to respond results in a warning at 24h, a 1-month selling ban with suspended listings at 48h, and permanent account blacklisting with management refund at 7 days.',
+  });
+
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -449,7 +455,25 @@ export default function VerifierWorkspacePage() {
       {activeTab === 'verifications' && (
         <div className="space-y-6">
           <div className="space-y-3">
-            <h3 className="font-display text-base font-bold">Standard Exchanges Requiring Review</h3>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-display text-base font-bold">Standard Exchanges &amp; Disputes Requiring Review</h3>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={async () => {
+                  setError('');
+                  try {
+                    const res = await exchangeService.runDisputeSla();
+                    setFeedback(`Dispute SLA check completed (${res.escalatedCount} escalations applied).`);
+                    loadWorkspace(false);
+                  } catch (err) {
+                    setError(getErrorMessage(err));
+                  }
+                }}
+              >
+                <Clock size={14} /> Run Dispute SLA Check (24h / 48h / 7d)
+              </Button>
+            </div>
             {loading ? (
               <TableSkeleton rows={4} />
             ) : pendingExchanges.length === 0 ? (
@@ -461,14 +485,51 @@ export default function VerifierWorkspacePage() {
                 <div key={ex.id} className="rounded-2xl border border-[#E2E3DC] dark:border-[#2D3932] bg-white dark:bg-[#1B2520] p-5 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span className="font-mono-spec text-xs text-[#737B76] dark:text-[#A8B2AA]">EX-{ex.id}</span>
                         <StatusBadge status={ex.status} />
                         {ex.trackingStatus && <StatusBadge status={ex.trackingStatus} />}
+                        {ex.disputeEscalationLevel > 0 && (
+                          <span className="rounded-full bg-red-700 text-white px-2 py-0.5 text-[10px] font-mono-spec font-semibold">
+                            {ex.disputeEscalationLevel === 1
+                              ? '24h Warning'
+                              : ex.disputeEscalationLevel === 2
+                              ? '48h 1-Month Ban'
+                              : '7d Blacklisted'}
+                          </span>
+                        )}
                       </div>
                       <h4 className="font-display text-base font-bold mt-1">{ex.listingTitle}</h4>
                     </div>
                     <div className="flex flex-wrap gap-2">
+                      {ex.status === 'DISPUTED' && (
+                        <>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setIntimateModal(ex)}
+                          >
+                            <Mail size={14} /> Intimate Supplier
+                          </Button>
+                          <Button
+                            variant="danger"
+                            size="sm"
+                            onClick={async () => {
+                              if (!window.confirm(`Issue management refund & close Exchange #${ex.id}?`)) return;
+                              setError('');
+                              try {
+                                await exchangeService.issueManagementRefund(ex.id, 'Verifier issued management refund after dispute review.');
+                                setFeedback(`Management refund issued for EX-${ex.id}.`);
+                                loadWorkspace(false);
+                              } catch (err) {
+                                setError(getErrorMessage(err));
+                              }
+                            }}
+                          >
+                            Management Refund
+                          </Button>
+                        </>
+                      )}
                       <Button
                         variant="dark"
                         size="sm"
@@ -486,12 +547,44 @@ export default function VerifierWorkspacePage() {
                     </div>
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs bg-[#F5F2EC] dark:bg-[#151D1A] rounded-xl p-3">
-                    <div><span className="text-[#737B76] dark:text-[#A8B2AA] block">Supplier Org</span><strong>{ex.supplierName}</strong></div>
-                    <div><span className="text-[#737B76] dark:text-[#A8B2AA] block">Buyer Org</span><strong>{ex.buyerName}</strong></div>
+                    <div><span className="text-[#737B76] dark:text-[#A8B2AA] block">Supplier Org</span><strong>{ex.supplierOrganization || ex.supplierName}</strong></div>
+                    <div><span className="text-[#737B76] dark:text-[#A8B2AA] block">Buyer Org</span><strong>{ex.buyerOrganization || ex.buyerName}</strong></div>
                     <div><span className="text-[#737B76] dark:text-[#A8B2AA] block">Agreed / Supplier / Buyer Qty</span><strong className="font-mono-spec">{ex.agreedQty} / {ex.supplierConfirmedQty ?? '—'} / {ex.buyerConfirmedQty ?? '—'} {ex.unit}</strong></div>
-                    <div><span className="text-[#737B76] dark:text-[#A8B2AA] block">Completed</span><strong>{ex.completedAt ? formatDateTime(ex.completedAt) : '—'}</strong></div>
+                    <div><span className="text-[#737B76] dark:text-[#A8B2AA] block">Completed / Raised</span><strong>{ex.completedAt ? formatDateTime(ex.completedAt) : (ex.disputeRaisedAt ? formatDateTime(ex.disputeRaisedAt) : '—')}</strong></div>
                   </div>
-                  {ex.handoverProof?.notes && (
+                  {(ex.disputeReason || ex.disputePhotoUrl || ex.verifierIntimationMessage || ex.supplierDisputeResponse) && (
+                    <div className="rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50/60 dark:bg-red-950/25 p-3.5 space-y-2 text-xs">
+                      {ex.disputeReason && (
+                        <div>
+                          <strong>Buyer Dispute Reason:</strong> {ex.disputeReason}
+                          {ex.disputeNotes ? ` — ${ex.disputeNotes}` : ''}
+                        </div>
+                      )}
+                      {ex.disputePhotoUrl && (
+                        <div>
+                          <span className="text-[#737B76] dark:text-[#A8B2AA] block mb-1">Buyer Uploaded Photo:</span>
+                          <img
+                            src={ex.disputePhotoUrl}
+                            alt="Dispute evidence"
+                            className="h-28 w-44 object-cover rounded-lg border border-[#E2E3DC] dark:border-[#2D3932]"
+                          />
+                        </div>
+                      )}
+                      {ex.verifierIntimationMessage && (
+                        <div className="text-amber-900 dark:text-amber-200">
+                          <strong>Verifier Intimated Supplier ({ex.verifierRequestedResolution}) at {formatDateTime(ex.verifierIntimatedAt)}:</strong>{' '}
+                          {ex.verifierIntimationMessage}
+                        </div>
+                      )}
+                      {ex.supplierDisputeResponse && (
+                        <div className="text-emerald-900 dark:text-emerald-200">
+                          <strong>Supplier Response ({ex.supplierDisputeAction}) at {formatDateTime(ex.supplierRespondedAt)}:</strong>{' '}
+                          {ex.supplierDisputeResponse}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  {ex.handoverProof?.notes && !ex.disputeReason && (
                     <div className="text-xs text-[#737B76] dark:text-[#A8B2AA] whitespace-pre-line">
                       Discrepancy / Handover Notes: {ex.handoverProof.notes}
                     </div>
@@ -808,6 +901,67 @@ export default function VerifierWorkspacePage() {
               <div className="flex justify-end gap-2">
                 <Button variant="outline" size="sm" onClick={() => setFlagModal(null)}>{t('common.cancel')}</Button>
                 <Button type="submit" variant="dark" size="sm" disabled={submitting}>{t('common.submit')}</Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Intimate Supplier Dispute Modal */}
+      {intimateModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-2xl border border-[#E2E3DC] dark:border-[#2D3932] bg-white dark:bg-[#1B2520] p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="font-display text-base font-bold">
+                Intimate Supplier — EX-{intimateModal.id}
+              </h3>
+              <button type="button" onClick={() => setIntimateModal(null)} className="p-1 cursor-pointer">
+                <X size={18} />
+              </button>
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setSubmitting(true);
+                setError('');
+                try {
+                  await exchangeService.intimateSupplier(intimateModal.id, intimateForm);
+                  setFeedback(`Supplier intimated on EX-${intimateModal.id}. 24h / 48h / 7d SLA clock started.`);
+                  setIntimateModal(null);
+                  loadWorkspace(false);
+                } catch (err) {
+                  setError(getErrorMessage(err));
+                } finally {
+                  setSubmitting(false);
+                }
+              }}
+              className="space-y-4 text-xs"
+            >
+              <div>
+                <label className="block font-semibold mb-1">Requested Resolution</label>
+                <select
+                  value={intimateForm.requestedResolution}
+                  onChange={(e) => setIntimateForm({ ...intimateForm, requestedResolution: e.target.value })}
+                  className="w-full rounded-lg border border-[#E2E3DC] dark:border-[#2D3932] bg-white dark:bg-[#151D1A] px-3 py-2 text-sm"
+                >
+                  <option value="EXCHANGE_OR_REFUND">Exchange Replacement or Refund</option>
+                  <option value="EXCHANGE">Replacement Exchange Only</option>
+                  <option value="REFUND">Refund Only</option>
+                </select>
+              </div>
+              <div>
+                <label className="block font-semibold mb-1">Intimation Message to Supplier *</label>
+                <textarea
+                  rows={4}
+                  required
+                  value={intimateForm.message}
+                  onChange={(e) => setIntimateForm({ ...intimateForm, message: e.target.value })}
+                  className="w-full rounded-lg border border-[#E2E3DC] dark:border-[#2D3932] bg-white dark:bg-[#151D1A] px-3 py-2 text-sm"
+                />
+              </div>
+              <div className="flex justify-end gap-2">
+                <Button variant="outline" size="sm" onClick={() => setIntimateModal(null)}>{t('common.cancel')}</Button>
+                <Button type="submit" variant="dark" size="sm" disabled={submitting}>Send SLA Notice</Button>
               </div>
             </form>
           </div>

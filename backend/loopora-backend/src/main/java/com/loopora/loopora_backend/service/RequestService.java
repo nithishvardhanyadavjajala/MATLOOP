@@ -333,16 +333,13 @@ public class RequestService {
             throw new ForbiddenOperationException("Waiting for buyer response to your counter-offer");
         }
 
-        if (req.getListing().getPricingMode() != PricingMode.NEGOTIABLE) {
-            throw new ConflictException("Counter-offer negotiation is only available for Negotiable Price listings");
-        }
         BigDecimal nextQty = dto.proposedQty() != null ? dto.proposedQty() : req.getRequestedQty();
         if (nextQty.compareTo(req.getListing().getAvailableQuantity()) > 0) {
             throw new BusinessValidationException("Proposed quantity exceeds available quantity (" + req.getListing().getAvailableQuantity() + ")");
         }
 
         req.setRequestedQty(nextQty);
-        if (dto.proposedPrice() != null) {
+        if (req.getListing().getPricingMode() == PricingMode.NEGOTIABLE && dto.proposedPrice() != null) {
             req.setQuotedPrice(dto.proposedPrice());
         }
         if (dto.proposedTerms() != null && !dto.proposedTerms().isBlank()) {

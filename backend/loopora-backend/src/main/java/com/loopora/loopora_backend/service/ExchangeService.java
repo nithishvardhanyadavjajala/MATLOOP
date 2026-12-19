@@ -29,6 +29,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -364,10 +365,18 @@ public class ExchangeService {
         if (exchange.getStatus() == ExchangeStatus.VERIFIED || exchange.getStatus() == ExchangeStatus.CANCELLED) {
             throw new ConflictException("Cannot dispute a finalized exchange");
         }
+        if (dto.photoUrl() == null || dto.photoUrl().isBlank()) {
+            throw new BusinessValidationException("Please upload a photo of the received product to raise a dispute");
+        }
 
         String prev = exchange.getStatus().name();
         exchange.setStatus(ExchangeStatus.DISPUTED);
         exchange.setTrackingStatus(DeliveryTrackingStatus.DISPUTED);
+        exchange.setDisputePhotoUrl(dto.photoUrl().trim());
+        exchange.setDisputeReason(dto.reason().trim());
+        exchange.setDisputeNotes(dto.notes() != null ? dto.notes().trim() : null);
+        exchange.setDisputeRaisedAt(Instant.now());
+        exchange.setDisputeEscalationLevel(0);
         deliveryService.recordSystemTrackingEvent(
                 exchange, DeliveryTrackingStatus.DISPUTED,
                 "Dispute raised by " + actor.getName() + ": " + dto.reason(), actor);
@@ -379,6 +388,7 @@ public class ExchangeService {
                     return p;
                 });
         proof.setDiscrepancyDetected(true);
+        proof.setProofUrl(dto.photoUrl().trim());
         String detail = "DISPUTE (" + actor.getRole() + "): " + dto.reason()
                 + (dto.notes() != null && !dto.notes().isBlank() ? " - " + dto.notes() : "");
         proof.setNotes(proof.getNotes() != null ? proof.getNotes() + "\n" + detail : detail);
@@ -430,6 +440,74 @@ public class ExchangeService {
         }
         auditLogService.record(actor, "EXCHANGE_DISPUTED", "EXCHANGE", exchange.getId(),
                 "EX-" + exchange.getId(), prev, "DISPUTED", dto.reason());
+        return toResponse(saved);
+    }
+
+    @Transactional
+    public ExchangeResponse respondToDispute(Long supplierId, Long exchangeId, String action, String responseMessage) {
+        Exchange exchange = exchangeRepository.findByIdForUpdate(exchangeId)
+                .orElseThrow(() -> new ResourceNotFoundException("Exchange not found"));
+        User supplier = userRepository.findById(supplierId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+
+        if (!exchange.getSupplier().getId().equals(supplierId)) {
+            throw new ForbiddenOperationException("Only the supplying organization can respond to this dispute");
+        }
+        if (exchange.getStatus() != ExchangeStatus.DISPUTED) {
+            throw new ConflictException("Exchange is not currently in DISPUTED status");
+        }
+        if (responseMessage == null || responseMessage.isBlank()) {
+            throw new BusinessValidationException("Response message is required");
+        }
+
+        String normalizedAction = (action != null && !action.isBlank())
+                ? action.trim().toUpperCase(java.util.Locale.ROOT)
+                : "REPLACE_EXCHANGE";
+        if (!List.of("REPLACE_EXCHANGE", "ISSUE_REFUND", "CONTEST").contains(normalizedAction)) {
+            throw new BusinessValidationException("Action must be REPLACE_EXCHANGE, ISSUE_REFUND, or CONTEST");
+        }
+
+        exchange.setSupplierDisputeAction(normalizedAction);
+        exchange.setSupplierDisputeResponse(responseMessage.trim());
+        exchange.setSupplierRespondedAt(Instant.now());
+        Exchange saved = exchangeRepository.save(exchange);
+
+        String msg = "Supplier " + supplier.getName() + " responded to Dispute on Exchange #" + exchangeId
+                + " (" + normalizedAction + "): " + responseMessage.trim();
+        notificationService.notifyUser(
+                exchange.getBuyer(),
+                "Supplier responded to your dispute",
+                msg,
+                NotificationType.DISPUTE,
+                "EXCHANGE",
+                exchangeId,
+                "/exchanges?exchangeId=" + exchangeId,
+                null
+        );
+        notificationService.notifyVerifiers(
+                "Supplier responded to Dispute EX-" + exchangeId,
+                msg,
+                NotificationType.DISPUTE,
+                "EXCHANGE",
+                exchangeId
+        );
+        eventPublisher.publishEvent(new EmailDispatchRequestedEvent(
+                "EXCHANGE_DISPUTE",
+                exchange.getBuyer().getEmail(),
+                exchange.getBuyer().getName(),
+                exchange.getBuyer().getPreferredLanguage(),
+                "DISPUTE_SUP_RESP_" + exchangeId + "_" + System.nanoTime(),
+                "Supplier Response on Disputed Exchange #" + exchangeId,
+                msg,
+                Map.of(
+                        "exchangeId", String.valueOf(exchangeId),
+                        "materialTitle", exchange.getListing().getTitle(),
+                        "status", "SUPPLIER_RESPONDED (" + normalizedAction + ")",
+                        "nextAction", "Network Verifier will review supplier response and finalize resolution"
+                )
+        ));
+        auditLogService.record(supplier, "SUPPLIER_DISPUTE_RESPONSE", "EXCHANGE", exchangeId,
+                "EX-" + exchangeId, "DISPUTED", normalizedAction, responseMessage.trim());
         return toResponse(saved);
     }
 
@@ -617,6 +695,20 @@ public class ExchangeService {
                 ex.getCompletedAt(),
                 proofDto,
                 verifications,
+                ex.getDisputePhotoUrl(),
+                ex.getDisputeReason(),
+                ex.getDisputeNotes(),
+                ex.getDisputeRaisedAt(),
+                ex.getVerifierIntimatedAt(),
+                ex.getVerifierIntimationMessage(),
+                ex.getVerifierRequestedResolution(),
+                ex.getSupplierDisputeResponse(),
+                ex.getSupplierDisputeAction(),
+                ex.getSupplierRespondedAt(),
+                ex.getDisputeEscalationLevel(),
+                ex.isManagementRefundIssued(),
+                ex.getManagementRefundAmount(),
+                ex.getManagementRefundAt(),
                 ex.getCreatedAt(),
                 ex.getUpdatedAt()
         );

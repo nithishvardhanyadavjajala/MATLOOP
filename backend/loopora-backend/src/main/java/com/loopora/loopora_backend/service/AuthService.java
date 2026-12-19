@@ -200,6 +200,12 @@ public class AuthService {
         UserPrincipal principal = (UserPrincipal) authentication.getPrincipal();
         User user = userRepository.findById(principal.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        if (user.isBlacklisted() || !user.isActive()) {
+            throw new ForbiddenOperationException(
+                    user.getBanReason() != null && !user.getBanReason().isBlank()
+                            ? user.getBanReason()
+                            : "This organization account has been permanently blacklisted.");
+        }
         if (!user.isEmailVerified()) {
             user.setEmailVerified(true);
             user.setEmailVerifiedAt(Instant.now());
@@ -220,6 +226,9 @@ public class AuthService {
         }
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        if (user.isBlacklisted() || !user.isActive()) {
+            throw new ForbiddenOperationException("This organization account is permanently blacklisted");
+        }
         if (user.getRole() == UserRole.NETWORK_VERIFIER) {
             throw new ForbiddenOperationException("Verifier accounts are isolated and cannot switch into operational workspaces");
         }
@@ -398,6 +407,9 @@ public class AuthService {
     public UserProfileResponse updatePreferredLanguage(Long userId, String language) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        if (user.isBlacklisted() || !user.isActive()) {
+            throw new ForbiddenOperationException("This organization account is permanently blacklisted");
+        }
         user.setPreferredLanguage(language);
         user = userRepository.save(user);
         BusinessProfile profile = businessProfileRepository.findByUserId(userId).orElse(null);
@@ -408,6 +420,9 @@ public class AuthService {
     public UserProfileResponse getProfile(Long userId) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        if (user.isBlacklisted() || !user.isActive()) {
+            throw new ForbiddenOperationException("This organization account is permanently blacklisted");
+        }
         BusinessProfile profile = businessProfileRepository.findByUserId(userId).orElse(null);
         return toUserProfileResponse(user, profile);
     }
@@ -416,6 +431,9 @@ public class AuthService {
     public UserProfileResponse updateProfile(Long userId, ProfileUpdateRequest req) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        if (user.isBlacklisted() || !user.isActive()) {
+            throw new ForbiddenOperationException("This organization account is permanently blacklisted");
+        }
         user.setName(req.name().trim());
         userRepository.save(user);
 

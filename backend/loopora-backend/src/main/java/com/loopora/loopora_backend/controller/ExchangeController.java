@@ -88,6 +88,17 @@ public class ExchangeController {
         return ResponseEntity.ok(exchangeService.raiseDispute(securityUtils.getCurrentUser().getId(), id, dto));
     }
 
+    @PostMapping("/{id}/dispute-respond")
+    @PreAuthorize("hasAnyRole('SUPPLIER', 'BUYER')")
+    public ResponseEntity<ExchangeResponse> respondToDispute(
+            @PathVariable Long id,
+            @RequestBody Map<String, String> body) {
+        String action = body != null ? body.get("action") : null;
+        String responseMessage = body != null ? body.get("responseMessage") : null;
+        return ResponseEntity.ok(exchangeService.respondToDispute(
+                securityUtils.getCurrentUser().getId(), id, action, responseMessage));
+    }
+
     @PostMapping("/{id}/cancel")
     @PreAuthorize("hasAnyRole('SUPPLIER', 'BUYER')")
     public ResponseEntity<ExchangeResponse> cancelExchange(

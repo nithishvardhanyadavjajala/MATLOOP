@@ -292,8 +292,8 @@ public class DeliveryService {
     public Map<String, Object> requestDeliveryOtp(Long userId, Long exchangeId) {
         Exchange ex = exchangeRepository.findById(exchangeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Exchange not found"));
-        if (!ex.getSupplier().getId().equals(userId) && !ex.getBuyer().getId().equals(userId)) {
-            throw new ForbiddenOperationException("Only exchange participants can request delivery OTP");
+        if (!ex.getSupplier().getId().equals(userId)) {
+            throw new ForbiddenOperationException("Only the supplying organization can send the handover OTP to the buyer");
         }
         return generateAndDispatchOtpInternal(ex, false);
     }
