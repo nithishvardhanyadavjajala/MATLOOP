@@ -6,6 +6,7 @@ import DashboardLayout from '../layouts/DashboardLayout';
 import StatusBadge from '../components/StatusBadge';
 import Button from '../components/Button';
 import { DashboardKpiSkeleton, TableSkeleton } from '../components/SkeletonLoader';
+import ScheduleCalendar from '../components/ScheduleCalendar';
 import { reportService } from '../services/reportService';
 import { materialService } from '../services/materialService';
 import { exchangeService } from '../services/exchangeService';
@@ -16,6 +17,7 @@ export default function SupplierDashboard() {
   const [summary, setSummary] = useState(null);
   const [listings, setListings] = useState([]);
   const [requests, setRequests] = useState([]);
+  const [exchanges, setExchanges] = useState([]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
 
@@ -24,11 +26,13 @@ export default function SupplierDashboard() {
       reportService.getDashboardSummary(),
       materialService.getMyListings(),
       exchangeService.getRequests(),
+      exchangeService.getExchanges(),
     ])
-      .then(([sumData, listData, reqData]) => {
+      .then(([sumData, listData, reqData, exData]) => {
         setSummary(sumData);
         setListings(listData || []);
         setRequests(reqData || []);
+        setExchanges(exData || []);
       })
       .catch((err) => setError(getErrorMessage(err)))
       .finally(() => setLoading(false));
@@ -158,6 +162,8 @@ export default function SupplierDashboard() {
           <ArrowLeftRight size={14} /> {t('supplierDashboard.openExchanges')}
         </Button>
       </div>
+
+      {!loading && <ScheduleCalendar mode="supplier" exchanges={exchanges} requests={requests} />}
     </DashboardLayout>
   );
 }

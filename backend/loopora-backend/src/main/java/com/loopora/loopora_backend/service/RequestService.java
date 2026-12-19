@@ -116,7 +116,7 @@ public class RequestService {
         RequestNegotiation initial = new RequestNegotiation();
         initial.setRequest(req);
         initial.setSender(buyer);
-        initial.setSenderRole(buyer.getRole());
+        initial.setSenderRole(UserRole.BUYER);
         initial.setActionType(NegotiationAction.INITIAL_REQUEST);
         initial.setProposedQty(dto.requestedQty());
         initial.setProposedPrice(effectivePrice);
@@ -268,7 +268,7 @@ public class RequestService {
         RequestNegotiation logEntry = new RequestNegotiation();
         logEntry.setRequest(req);
         logEntry.setSender(actor);
-        logEntry.setSenderRole(actor.getRole());
+        logEntry.setSenderRole(isSupplier ? UserRole.SUPPLIER : UserRole.BUYER);
         logEntry.setActionType(NegotiationAction.ACCEPT);
         logEntry.setProposedQty(agreedQty);
         logEntry.setProposedPrice(req.getQuotedPrice());
@@ -353,7 +353,7 @@ public class RequestService {
         RequestNegotiation counter = new RequestNegotiation();
         counter.setRequest(req);
         counter.setSender(actor);
-        counter.setSenderRole(actor.getRole());
+        counter.setSenderRole(isSupplier ? UserRole.SUPPLIER : UserRole.BUYER);
         counter.setActionType(NegotiationAction.COUNTER_OFFER);
         counter.setProposedQty(nextQty);
         counter.setProposedPrice(req.getQuotedPrice());
@@ -404,7 +404,7 @@ public class RequestService {
         RequestNegotiation entry = new RequestNegotiation();
         entry.setRequest(req);
         entry.setSender(actor);
-        entry.setSenderRole(actor.getRole());
+        entry.setSenderRole(isSupplier ? UserRole.SUPPLIER : UserRole.BUYER);
         entry.setActionType(NegotiationAction.REJECT);
         entry.setProposedQty(req.getRequestedQty());
         entry.setMessage(message != null && !message.isBlank() ? message : "Request declined");
@@ -450,7 +450,7 @@ public class RequestService {
         RequestNegotiation entry = new RequestNegotiation();
         entry.setRequest(req);
         entry.setSender(actor);
-        entry.setSenderRole(actor.getRole());
+        entry.setSenderRole(UserRole.BUYER);
         entry.setActionType(NegotiationAction.CANCEL);
         entry.setProposedQty(req.getRequestedQty());
         entry.setMessage(message != null && !message.isBlank() ? message : "Request cancelled by buyer");

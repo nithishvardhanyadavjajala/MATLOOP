@@ -106,6 +106,25 @@ export default function MaterialDetailsPage() {
     }
   };
 
+  const normOrg = (v) => (v || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  const isOwnListing = Boolean(
+    user &&
+      item &&
+      (user.id === item.supplierId ||
+        (normOrg(user.organizationName) && normOrg(user.organizationName) === normOrg(item.supplierOrganization)))
+  );
+
+  const handleWithdrawListing = async () => {
+    if (!item || !window.confirm(`Withdraw / delete listing "${item.title}" from the marketplace?`)) return;
+    setError('');
+    try {
+      await materialService.archive(item.id);
+      navigate('/listings/manage');
+    } catch (err) {
+      setError(getErrorMessage(err));
+    }
+  };
+
   const mainVisual = item
     ? item.images && item.images.length > 0
       ? item.images[selectedImg]?.fileUrl
@@ -129,7 +148,7 @@ export default function MaterialDetailsPage() {
         >
           <ArrowLeft size={14} /> {t('materialDetails.backToCatalog')}
         </Link>
-        {user && !isPreviewMode && (
+        {user && !isPreviewMode && !isOwnListing && (
           <Button variant="danger" size="sm" onClick={() => setShowFlagModal(true)}>
             <Flag size={14} /> {t('materialDetails.flagListing')}
           </Button>
@@ -274,20 +293,25 @@ export default function MaterialDetailsPage() {
               </p>
               <Button to="/login" variant="dark" size="sm">Sign In to Request</Button>
             </div>
-          ) : user.role === 'NETWORK_VERIFIER' || user.id === item.supplierId ? (
+          ) : user.role === 'NETWORK_VERIFIER' || isOwnListing ? (
             <div className="rounded-xl border border-[#E2E3DC] dark:border-[#2D3932] bg-[#F5F2EC] dark:bg-[#151D1A] p-4 space-y-3 text-xs text-[#171B19] dark:text-[#F2F4EF]">
               <p>
-                {user.id === item.supplierId
+                {isOwnListing
                   ? t('materialDetails.ownOrgWarning')
                   : t('errors.FORBIDDEN')}
               </p>
               <div className="flex flex-wrap gap-2">
-                {user.id === item.supplierId &&
+                {isOwnListing &&
                   Number(item.reservedQuantity || 0) === 0 &&
                   !['ARCHIVED', 'SUSPENDED'].includes(item.status) && (
-                    <Button to={`/materials/${item.id}/edit`} variant="dark" size="sm">
-                      {t('common.edit')}
-                    </Button>
+                    <>
+                      <Button to={`/materials/${item.id}/edit`} variant="dark" size="sm">
+                        {t('common.edit')}
+                      </Button>
+                      <Button variant="danger" size="sm" onClick={handleWithdrawListing}>
+                        Withdraw / Delete Listing
+                      </Button>
+                    </>
                   )}
               </div>
             </div>

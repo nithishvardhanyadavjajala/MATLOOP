@@ -313,7 +313,14 @@ export default function RequestsNegotiationPage() {
                     >
                       <div className="flex flex-wrap justify-between gap-2">
                         <strong className="text-[#171B19] dark:text-[#F2F4EF]">
-                          {n.senderName} ({t(`statuses.${n.senderRole}`, { defaultValue: formatLabel(n.senderRole) })}) — {formatLabel(n.actionType)}
+                          {(() => {
+                            const partyRole = n.senderId === selected.buyerId
+                              ? 'BUYER'
+                              : n.senderId === selected.supplierId
+                              ? 'SUPPLIER'
+                              : n.senderRole;
+                            return `${n.senderName} (${t(`statuses.${partyRole}`, { defaultValue: formatLabel(partyRole) })}) — ${formatLabel(n.actionType)}`;
+                          })()}
                         </strong>
                         <span className="text-[#737B76] dark:text-[#A8B2AA]">{formatDateTime(n.createdAt)}</span>
                       </div>

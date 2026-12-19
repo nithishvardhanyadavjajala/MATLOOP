@@ -135,10 +135,10 @@ export default function ManageListingsPage() {
                             <button
                               type="button"
                               onClick={() => setArchiveTarget(item)}
-                              className="p-2 rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 hover:bg-red-100 dark:hover:bg-red-900/40 cursor-pointer"
-                              title={t('common.archive')}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 text-xs font-semibold text-red-700 dark:text-red-300 hover:bg-red-100 dark:hover:bg-red-900/40 cursor-pointer"
+                              title="Withdraw / Delete Listing"
                             >
-                              <Archive size={14} />
+                              <Archive size={13} /> Withdraw / Delete
                             </button>
                           </>
                         )}

@@ -6,6 +6,7 @@ import DashboardLayout from '../layouts/DashboardLayout';
 import StatusBadge from '../components/StatusBadge';
 import Button from '../components/Button';
 import { DashboardKpiSkeleton, TableSkeleton } from '../components/SkeletonLoader';
+import ScheduleCalendar from '../components/ScheduleCalendar';
 import { reportService } from '../services/reportService';
 import { exchangeService } from '../services/exchangeService';
 import { getErrorMessage } from '../services/api';
@@ -156,6 +157,8 @@ export default function BuyerDashboard() {
           <ArrowLeftRight size={14} /> {t('buyerDashboard.manageAll')}
         </Button>
       </div>
+
+      {!loading && <ScheduleCalendar mode="buyer" exchanges={exchanges} requests={requests} />}
     </DashboardLayout>
   );
 }
