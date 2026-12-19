@@ -1,6 +1,8 @@
 package com.loopora.loopora_backend.dto.response;
 
+import com.loopora.loopora_backend.entity.enums.FulfillmentMode;
 import com.loopora.loopora_backend.entity.enums.MaterialCategory;
+import com.loopora.loopora_backend.entity.enums.PricingMode;
 import com.loopora.loopora_backend.entity.enums.RequestStatus;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -14,6 +16,9 @@ public record ExchangeRequestResponse(
         MaterialCategory listingCategory,
         String listingUnit,
         BigDecimal listingAvailableQty,
+        PricingMode pricingMode,
+        BigDecimal listingUnitPrice,
+        String currency,
         Long supplierId,
         String supplierName,
         String supplierOrganization,
@@ -25,6 +30,7 @@ public record ExchangeRequestResponse(
         BigDecimal quotedPrice,
         String proposedTerms,
         LocalDate preferredPickupDate,
+        FulfillmentMode fulfillmentMode,
         RequestStatus status,
         Long exchangeId,
         List<NegotiationResponse> negotiations,

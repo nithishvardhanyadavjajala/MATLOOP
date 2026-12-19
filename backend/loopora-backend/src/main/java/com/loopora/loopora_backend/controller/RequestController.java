@@ -27,7 +27,7 @@ public class RequestController {
     }
 
     @PostMapping("/material-listings/{id}/requests")
-    @PreAuthorize("hasRole('BUYER')")
+    @PreAuthorize("hasAnyRole('BUYER', 'SUPPLIER')")
     public ResponseEntity<ExchangeRequestResponse> createRequest(
             @PathVariable Long id,
             @Valid @RequestBody CreateExchangeRequestDto dto) {
@@ -36,12 +36,14 @@ public class RequestController {
     }
 
     @GetMapping("/exchange-requests")
+    @PreAuthorize("hasAnyRole('SUPPLIER', 'BUYER')")
     public ResponseEntity<List<ExchangeRequestResponse>> getMyRequests() {
         UserPrincipal current = securityUtils.getCurrentUser();
         return ResponseEntity.ok(requestService.getRequestsForUser(current.getId(), current.getRole()));
     }
 
     @GetMapping("/exchange-requests/{id}")
+    @PreAuthorize("hasAnyRole('SUPPLIER', 'BUYER')")
     public ResponseEntity<ExchangeRequestResponse> getRequestById(@PathVariable Long id) {
         UserPrincipal current = securityUtils.getCurrentUser();
         return ResponseEntity.ok(requestService.getRequestById(current.getId(), current.getRole(), id));

@@ -8,8 +8,10 @@ public record NotificationResponse(
         String title,
         String message,
         NotificationType type,
+        String category,
         String referenceType,
         Long referenceId,
+        String actionRoute,
         boolean read,
         Instant createdAt
 ) {}

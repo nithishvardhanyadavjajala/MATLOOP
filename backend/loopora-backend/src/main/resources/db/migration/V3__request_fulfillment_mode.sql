@@ -1,0 +1,2 @@
+ALTER TABLE material_requests
+    ADD COLUMN fulfillment_mode VARCHAR(30) NOT NULL DEFAULT 'LOCAL_COLLECTION';

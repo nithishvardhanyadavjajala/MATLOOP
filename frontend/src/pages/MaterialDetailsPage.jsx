@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import {
   ArrowLeft,
   MapPin,
@@ -23,8 +24,9 @@ import { FLAG_REASONS, formatLabel } from '../utils/constants';
 import { getMaterialVisual } from '../assets/materialVisuals';
 
 export default function MaterialDetailsPage() {
+  const { t } = useTranslation();
   const { id } = useParams();
-  const { user } = useAuth();
+  const { user, switchWorkspace } = useAuth();
   const navigate = useNavigate();
 
   const [item, setItem] = useState(null);
@@ -37,6 +39,7 @@ export default function MaterialDetailsPage() {
   const [reqForm, setReqForm] = useState({
     requestedQty: '',
     quotedPrice: '',
+    fulfillmentMode: 'LOCAL_COLLECTION',
     proposedTerms: '',
     preferredPickupDate: '',
     message: '',
@@ -75,13 +78,14 @@ export default function MaterialDetailsPage() {
       const payload = {
         requestedQty: Number(reqForm.requestedQty),
         quotedPrice: reqForm.quotedPrice ? Number(reqForm.quotedPrice) : null,
+        fulfillmentMode: reqForm.fulfillmentMode || 'LOCAL_COLLECTION',
         proposedTerms: reqForm.proposedTerms || null,
         preferredPickupDate: reqForm.preferredPickupDate || null,
         message: reqForm.message || null,
       };
       const res = await exchangeService.createRequest(id, payload);
       setSuccess(`Request #${res.id} submitted to supplier! Track negotiation in Requests.`);
-      setReqForm({ requestedQty: '', quotedPrice: '', proposedTerms: '', preferredPickupDate: '', message: '' });
+      setReqForm({ requestedQty: '', quotedPrice: '', fulfillmentMode: 'LOCAL_COLLECTION', proposedTerms: '', preferredPickupDate: '', message: '' });
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
@@ -109,7 +113,7 @@ export default function MaterialDetailsPage() {
     : '';
 
   const content = loading ? (
-    <div className="rounded-xl border border-[#E2E4DE] bg-white p-12 text-center text-sm text-[#5B635E]">
+    <div className="rounded-xl border border-[#E2E3DC] dark:border-[#2D3932] bg-white dark:bg-[#1B2520] p-12 text-center text-sm text-[#737B76] dark:text-[#A8B2AA]">
       Loading material specifications...
     </div>
   ) : !item ? (
@@ -121,13 +125,13 @@ export default function MaterialDetailsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
           to="/marketplace"
-          className="inline-flex items-center gap-1.5 rounded-lg border border-[#D4D7D1] bg-white px-3.5 py-2 text-xs font-semibold hover:border-[#111413]"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E3DC] dark:border-[#2D3932] bg-white dark:bg-[#1B2520] px-3.5 py-2 text-xs font-semibold hover:border-[#234E4B]"
         >
-          <ArrowLeft size={14} /> Back to Marketplace
+          <ArrowLeft size={14} /> {t('materialDetails.backToCatalog')}
         </Link>
         {user && !isPreviewMode && (
           <Button variant="danger" size="sm" onClick={() => setShowFlagModal(true)}>
-            <Flag size={14} /> Report / Flag Listing
+            <Flag size={14} /> {t('materialDetails.flagListing')}
           </Button>
         )}
       </div>
@@ -155,12 +159,12 @@ export default function MaterialDetailsPage() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* Left: Visual & Specs */}
         <div className="lg:col-span-7 space-y-6">
-          <div className="rounded-2xl border border-[#E2E4DE] bg-white overflow-hidden">
+          <div className="rounded-2xl border border-[#E2E3DC] dark:border-[#2D3932] bg-white dark:bg-[#1B2520] overflow-hidden">
             <div className="h-80 bg-[#121614]">
               <img src={mainVisual} alt={item.title} className="w-full h-full object-cover" />
             </div>
             {item.images && item.images.length > 1 && (
-              <div className="flex gap-2.5 p-3 overflow-x-auto bg-[#F7F7F4]">
+              <div className="flex gap-2.5 p-3 overflow-x-auto bg-[#F5F2EC] dark:bg-[#151D1A]">
                 {item.images.map((img, idx) => (
                   <img
                     key={img.id}
@@ -176,105 +180,116 @@ export default function MaterialDetailsPage() {
             )}
           </div>
 
-          <div className="rounded-2xl border border-[#E2E4DE] bg-white p-6 sm:p-8 space-y-6">
+          <div className="rounded-2xl border border-[#E2E3DC] dark:border-[#2D3932] bg-white dark:bg-[#1B2520] p-6 sm:p-8 space-y-6">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-md bg-[#111413] px-2.5 py-1 text-[11px] font-mono-spec font-semibold text-[#A3E635]">
-                {formatLabel(item.category)}
+              <span className="rounded-md bg-[#234E4B] px-2.5 py-1 text-[11px] font-mono-spec font-semibold text-[#A8E63A]">
+                {t(`categories.${item.category}`, { defaultValue: formatLabel(item.category) })}
               </span>
               <StatusBadge status={item.conditionGrade} />
               <StatusBadge status={item.status} />
             </div>
 
             <div>
-              <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-[#111413]">{item.title}</h2>
-              <p className="text-sm text-[#4A524D] mt-3 leading-relaxed">{item.description}</p>
+              <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-[#171B19] dark:text-[#F2F4EF]">{item.title}</h2>
+              <p className="text-sm text-[#737B76] dark:text-[#A8B2AA] mt-3 leading-relaxed">{item.description}</p>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4 border-t border-[#ECEEE8] text-sm">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4 border-t border-[#E2E3DC] dark:border-[#2D3932] text-sm">
               <div>
-                <div className="text-xs text-[#5B635E]">Composition</div>
-                <div className="font-semibold text-[#111413] mt-0.5">{item.composition}</div>
+                <div className="text-xs text-[#737B76] dark:text-[#A8B2AA]">{t('materialDetails.composition')}</div>
+                <div className="font-semibold text-[#171B19] dark:text-[#F2F4EF] mt-0.5">{item.composition}</div>
               </div>
               <div>
-                <div className="text-xs text-[#5B635E] flex items-center gap-1">
-                  <Ruler size={13} /> Dimensions
+                <div className="text-xs text-[#737B76] dark:text-[#A8B2AA] flex items-center gap-1">
+                  <Ruler size={13} /> {t('materialDetails.dimensions')}
                 </div>
-                <div className="font-semibold font-mono-spec text-[#111413] mt-0.5">
-                  {item.dimensions || 'Not specified'}
+                <div className="font-semibold font-mono-spec text-[#171B19] dark:text-[#F2F4EF] mt-0.5">
+                  {item.dimensions || '—'}
                 </div>
               </div>
               <div>
-                <div className="text-xs text-[#5B635E] flex items-center gap-1">
-                  <Layers size={13} /> Stock Availability
+                <div className="text-xs text-[#737B76] dark:text-[#A8B2AA] flex items-center gap-1">
+                  <Layers size={13} /> {t('materialDetails.availableStock')}
                 </div>
-                <div className="font-semibold text-[#111413] mt-0.5">
-                  <span className="font-mono-spec text-[#16A34A]">
+                <div className="font-semibold text-[#171B19] dark:text-[#F2F4EF] mt-0.5">
+                  <span className="font-mono-spec text-[#234E4B] dark:text-[#B5F36A]">
                     {item.availableQuantity} {item.unit}
                   </span>{' '}
-                  <span className="text-xs text-[#5B635E]">
-                    ({item.reservedQuantity} reserved / {item.quantity} total)
+                  <span className="text-xs text-[#737B76] dark:text-[#A8B2AA]">
+                    ({item.reservedQuantity} / {item.quantity})
                   </span>
                 </div>
               </div>
               <div>
-                <div className="text-xs text-[#5B635E] flex items-center gap-1">
-                  <MapPin size={13} /> Pickup Location
+                <div className="text-xs text-[#737B76] dark:text-[#A8B2AA] flex items-center gap-1">
+                  <MapPin size={13} /> {t('marketplace.location')}
                 </div>
-                <div className="font-semibold text-[#111413] mt-0.5">{item.location}</div>
+                <div className="font-semibold text-[#171B19] dark:text-[#F2F4EF] mt-0.5">{item.location}</div>
               </div>
               <div>
-                <div className="text-xs text-[#5B635E] flex items-center gap-1">
-                  <Calendar size={13} /> Availability Window
+                <div className="text-xs text-[#737B76] dark:text-[#A8B2AA] flex items-center gap-1">
+                  <Calendar size={13} /> {t('materialDetails.pickupWindow')}
                 </div>
-                <div className="font-semibold text-[#111413] mt-0.5">
-                  {item.availabilityStart || 'Immediate'} to {item.availabilityEnd || 'Open'}
+                <div className="font-semibold text-[#171B19] dark:text-[#F2F4EF] mt-0.5">
+                  {item.availabilityStart || 'Immediate'} — {item.availabilityEnd || 'Open'}
                 </div>
               </div>
               <div>
-                <div className="text-xs text-[#5B635E] flex items-center gap-1">
-                  <Building2 size={13} /> Supplier Organization
+                <div className="text-xs text-[#737B76] dark:text-[#A8B2AA] flex items-center gap-1">
+                  <Building2 size={13} /> {t('materialDetails.supplierOrg')}
                 </div>
-                <div className="font-semibold text-[#111413] mt-0.5">{item.supplierOrganization}</div>
+                <div className="font-semibold text-[#171B19] dark:text-[#F2F4EF] mt-0.5">{item.supplierOrganization}</div>
               </div>
             </div>
 
-            <div className="rounded-xl bg-[#F7F7F4] border border-[#E2E4DE] p-4">
-              <div className="text-xs font-mono-spec uppercase tracking-wider text-[#111413] font-semibold mb-1">
-                Pickup &amp; Handling Terms
+            <div className="rounded-xl bg-[#F5F2EC] dark:bg-[#151D1A] border border-[#E2E3DC] dark:border-[#2D3932] p-4">
+              <div className="text-xs font-mono-spec uppercase tracking-wider text-[#171B19] dark:text-[#F2F4EF] font-semibold mb-1">
+                Pricing &amp; Pickup Terms
               </div>
-              <div className="text-sm text-[#4A524D]">{item.pickupTerms}</div>
+              <div className="text-xs font-semibold text-[#234E4B] mb-1.5">
+                {item.pricingMode === 'FIXED'
+                  ? `Fixed Price: ${item.currency || 'INR'} ${item.unitPrice} / ${item.unit}`
+                  : item.pricingMode === 'NEGOTIABLE'
+                  ? `Negotiable Price (${item.currency || 'INR'} ${item.unitPrice || '0'} target / ${item.unit})`
+                  : 'Free / Reusable Exchange'}
+              </div>
+              <div className="text-sm text-[#171B19] dark:text-[#F2F4EF]">{item.pickupTerms}</div>
             </div>
           </div>
         </div>
 
         {/* Right: Request Quantity Form */}
-        <div className="lg:col-span-5 rounded-2xl border border-[#E2E4DE] bg-white p-6 sm:p-7 lg:sticky lg:top-24">
-          <h3 className="font-display text-lg font-bold text-[#111413] flex items-center gap-2">
-            <PackageCheck size={19} className="text-[#16A34A]" /> Request Material / Quote
+        <div className="lg:col-span-5 rounded-2xl border border-[#E2E3DC] dark:border-[#2D3932] bg-white dark:bg-[#1B2520] p-6 sm:p-7 lg:sticky lg:top-24">
+          <h3 className="font-display text-lg font-bold text-[#171B19] dark:text-[#F2F4EF] flex items-center gap-2">
+            <PackageCheck size={19} className="text-[#234E4B] dark:text-[#B5F36A]" /> {t('materialDetails.requestTitle')}
           </h3>
-          <p className="text-xs text-[#5B635E] mt-1.5 mb-5">
+          <p className="text-xs text-[#737B76] dark:text-[#A8B2AA] mt-1.5 mb-5">
             Submit a quantity request or propose pickup logistics. Suppliers can accept, reject, or counter-offer.
           </p>
 
           {!user ? (
-            <div className="rounded-xl border border-[#E2E4DE] bg-[#F7F7F4] p-4 space-y-3">
-              <p className="text-xs text-[#4A524D]">
+            <div className="rounded-xl border border-[#E2E3DC] dark:border-[#2D3932] bg-[#F5F2EC] dark:bg-[#151D1A] p-4 space-y-3">
+              <p className="text-xs text-[#4A524D] dark:text-[#A8B2AA]">
                 Sign in with a Buyer account to request quantities from this supplier.
               </p>
               <Button to="/login" variant="dark" size="sm">Sign In to Request</Button>
             </div>
-          ) : user.role !== 'BUYER' ? (
-            <div className="rounded-xl border border-[#E2E4DE] bg-[#F7F7F4] p-4 space-y-3 text-xs text-[#4A524D]">
+          ) : user.role === 'NETWORK_VERIFIER' || user.id === item.supplierId ? (
+            <div className="rounded-xl border border-[#E2E3DC] dark:border-[#2D3932] bg-[#F5F2EC] dark:bg-[#151D1A] p-4 space-y-3 text-xs text-[#171B19] dark:text-[#F2F4EF]">
               <p>
-                Signed in as <strong>{formatLabel(user.role)}</strong>. Only Buyer accounts can submit material requests.
+                {user.id === item.supplierId
+                  ? t('materialDetails.ownOrgWarning')
+                  : t('errors.FORBIDDEN')}
               </p>
-              {user.id === item.supplierId &&
-                Number(item.reservedQuantity || 0) === 0 &&
-                !['ARCHIVED', 'SUSPENDED'].includes(item.status) && (
-                  <Button to={`/materials/${item.id}/edit`} variant="dark" size="sm">
-                    Edit This Listing
-                  </Button>
-                )}
+              <div className="flex flex-wrap gap-2">
+                {user.id === item.supplierId &&
+                  Number(item.reservedQuantity || 0) === 0 &&
+                  !['ARCHIVED', 'SUSPENDED'].includes(item.status) && (
+                    <Button to={`/materials/${item.id}/edit`} variant="dark" size="sm">
+                      {t('common.edit')}
+                    </Button>
+                  )}
+              </div>
             </div>
           ) : item.status !== 'ACTIVE' && item.status !== 'PARTIALLY_RESERVED' ? (
             <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-xs text-red-700">
@@ -284,7 +299,7 @@ export default function MaterialDetailsPage() {
             <form onSubmit={handleRequestSubmit} className="space-y-4">
               <div>
                 <label className="block text-xs font-semibold mb-1">
-                  Requested Quantity ({item.unit}) *
+                  {t('materialDetails.qtyLabel', { max: item.availableQuantity, unit: item.unit })}
                 </label>
                 <input
                   type="number"
@@ -294,62 +309,94 @@ export default function MaterialDetailsPage() {
                   value={reqForm.requestedQty}
                   onChange={(e) => setReqForm({ ...reqForm, requestedQty: e.target.value })}
                   required
-                  className="w-full rounded-lg border border-[#D4D7D1] px-3 py-2 text-sm"
+                  className="w-full rounded-lg border border-[#E2E3DC] dark:border-[#2D3932] bg-white dark:bg-[#151D1A] text-[#171B19] dark:text-[#F2F4EF] px-3 py-2 text-sm"
                 />
-                <span className="text-[11px] text-[#5B635E]">
-                  Max available: {item.availableQuantity} {item.unit}
-                </span>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {item.pricingMode === 'NEGOTIABLE' ? (
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">
+                      Proposed Quote ({item.currency || 'INR'} / {item.unit})
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      placeholder={item.unitPrice ? `Target ${item.unitPrice}` : '0'}
+                      value={reqForm.quotedPrice}
+                      onChange={(e) => setReqForm({ ...reqForm, quotedPrice: e.target.value })}
+                      className="w-full rounded-lg border border-[#E2E3DC] dark:border-[#2D3932] bg-white dark:bg-[#151D1A] text-[#171B19] dark:text-[#F2F4EF] px-3 py-2 text-sm"
+                    />
+                  </div>
+                ) : (
+                  <div className="rounded-lg border border-[#E2E3DC] dark:border-[#2D3932] bg-[#F5F2EC] dark:bg-[#151D1A] px-3 py-2 flex flex-col justify-center">
+                    <span className="text-[11px] text-[#737B76] dark:text-[#A8B2AA]">
+                      {item.pricingMode === 'FIXED' ? 'Fixed Price Order' : 'Free Reusable Exchange'}
+                    </span>
+                    <strong className="font-mono-spec text-sm text-[#234E4B] dark:text-[#B5F36A]">
+                      {item.pricingMode === 'FIXED'
+                        ? `${item.currency || 'INR'} ${item.unitPrice} / ${item.unit}`
+                        : 'Free (INR 0)'}
+                    </strong>
+                  </div>
+                )}
                 <div>
-                  <label className="block text-xs font-semibold mb-1">Optional Handling Quote</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    placeholder="0 for free"
-                    value={reqForm.quotedPrice}
-                    onChange={(e) => setReqForm({ ...reqForm, quotedPrice: e.target.value })}
-                    className="w-full rounded-lg border border-[#D4D7D1] px-3 py-2 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Preferred Pickup Date</label>
+                  <label className="block text-xs font-semibold mb-1">{t('materialDetails.dateLabel')} *</label>
                   <input
                     type="date"
+                    required
+                    min={new Date().toISOString().split('T')[0]}
                     value={reqForm.preferredPickupDate}
                     onChange={(e) => setReqForm({ ...reqForm, preferredPickupDate: e.target.value })}
-                    className="w-full rounded-lg border border-[#D4D7D1] px-3 py-2 text-sm"
+                    className="w-full rounded-lg border border-[#E2E3DC] dark:border-[#2D3932] bg-white dark:bg-[#151D1A] text-[#171B19] dark:text-[#F2F4EF] px-3 py-2 text-sm"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold mb-1">Proposed Logistics Terms</label>
+                <label className="block text-xs font-semibold mb-1">Fulfillment Method *</label>
+                <select
+                  value={reqForm.fulfillmentMode}
+                  onChange={(e) => setReqForm({ ...reqForm, fulfillmentMode: e.target.value })}
+                  className="w-full rounded-lg border border-[#E2E3DC] dark:border-[#2D3932] bg-white dark:bg-[#151D1A] text-[#171B19] dark:text-[#F2F4EF] px-3 py-2 text-sm"
+                >
+                  <option value="LOCAL_COLLECTION">1. Buyer Pickup at Supplier's Place (No Tracking)</option>
+                  <option value="COURIER_SHIPPING">2. Delivery to Buyer's Location (Carrier Shipping + 10-Min OTP)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold mb-1">{t('marketplace.proposedTerms')}</label>
                 <textarea
                   rows={2}
                   value={reqForm.proposedTerms}
                   onChange={(e) => setReqForm({ ...reqForm, proposedTerms: e.target.value })}
                   placeholder="e.g. Sending 1-ton van on Wednesday morning"
-                  className="w-full rounded-lg border border-[#D4D7D1] px-3 py-2 text-sm"
+                  className="w-full rounded-lg border border-[#E2E3DC] dark:border-[#2D3932] bg-white dark:bg-[#151D1A] text-[#171B19] dark:text-[#F2F4EF] px-3 py-2 text-sm"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold mb-1">Message to Supplier</label>
+                <label className="block text-xs font-semibold mb-1">{t('materialDetails.msgLabel')}</label>
                 <textarea
                   rows={2}
                   value={reqForm.message}
                   onChange={(e) => setReqForm({ ...reqForm, message: e.target.value })}
-                  placeholder="Briefly describe your reuse application..."
-                  className="w-full rounded-lg border border-[#D4D7D1] px-3 py-2 text-sm"
+                  placeholder={t('materialDetails.msgPlaceholder')}
+                  className="w-full rounded-lg border border-[#E2E3DC] dark:border-[#2D3932] bg-white dark:bg-[#151D1A] text-[#171B19] dark:text-[#F2F4EF] px-3 py-2 text-sm"
                 />
               </div>
 
               <Button type="submit" variant="dark" size="lg" className="w-full" disabled={submittingReq}>
-                <Send size={15} /> {submittingReq ? 'Submitting...' : 'Submit Material Request'}
+                <Send size={15} /> {submittingReq ? t('common.saving') : t('materialDetails.submitRequest')}
               </Button>
+              <div className="pt-2 border-t border-[#E2E3DC] dark:border-[#2D3932] flex items-center justify-between gap-2 text-xs">
+                <span className="text-[#737B76] dark:text-[#A8B2AA]">Prefer material-for-material swap?</span>
+                <Button to={`/direct-exchanges?targetListingId=${item.id}`} variant="outline" size="sm">
+                  {t('directExchangesPage.proposeNew')}
+                </Button>
+              </div>
             </form>
           )}
         </div>
@@ -358,15 +405,15 @@ export default function MaterialDetailsPage() {
       {/* Flag Modal */}
       {showFlagModal && (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
-          <div className="w-full max-w-md rounded-2xl border border-[#E2E4DE] bg-white p-6 shadow-2xl">
-            <h3 className="font-display text-lg font-bold mb-3">Flag Listing for Verifier Review</h3>
+          <div className="w-full max-w-md rounded-2xl border border-[#E2E3DC] dark:border-[#2D3932] bg-white dark:bg-[#1B2520] p-6 shadow-2xl">
+            <h3 className="font-display text-lg font-bold mb-3">{t('materialDetails.flagModalTitle')}</h3>
             <form onSubmit={handleFlagSubmit} className="space-y-4">
               <div>
-                <label className="block text-xs font-semibold mb-1">Reason *</label>
+                <label className="block text-xs font-semibold mb-1">{t('exchangesPage.flagReason')}</label>
                 <select
                   value={flagForm.reason}
                   onChange={(e) => setFlagForm({ ...flagForm, reason: e.target.value })}
-                  className="w-full rounded-lg border border-[#D4D7D1] px-3 py-2 text-sm bg-white"
+                  className="w-full rounded-lg border border-[#E2E3DC] dark:border-[#2D3932] px-3 py-2 text-sm bg-white dark:bg-[#151D1A] text-[#171B19] dark:text-[#F2F4EF]"
                 >
                   {FLAG_REASONS.map((r) => (
                     <option key={r.value} value={r.value}>{r.label}</option>
@@ -374,19 +421,18 @@ export default function MaterialDetailsPage() {
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-semibold mb-1">Details *</label>
+                <label className="block text-xs font-semibold mb-1">{t('common.notes')} *</label>
                 <textarea
                   rows={3}
                   required
                   value={flagForm.description}
                   onChange={(e) => setFlagForm({ ...flagForm, description: e.target.value })}
-                  placeholder="Explain why this listing violates safety or classification rules..."
-                  className="w-full rounded-lg border border-[#D4D7D1] px-3 py-2 text-sm"
+                  className="w-full rounded-lg border border-[#E2E3DC] dark:border-[#2D3932] px-3 py-2 text-sm bg-white dark:bg-[#151D1A] text-[#171B19] dark:text-[#F2F4EF]"
                 />
               </div>
               <div className="flex justify-end gap-2">
-                <Button variant="outline" size="sm" onClick={() => setShowFlagModal(false)}>Cancel</Button>
-                <Button type="submit" variant="danger" size="sm">Submit Flag</Button>
+                <Button variant="outline" size="sm" onClick={() => setShowFlagModal(false)}>{t('common.cancel')}</Button>
+                <Button type="submit" variant="danger" size="sm">{t('materialDetails.flagSubmit')}</Button>
               </div>
             </form>
           </div>

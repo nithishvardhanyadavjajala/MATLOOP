@@ -1,6 +1,8 @@
 package com.loopora.loopora_backend.entity;
 
+import com.loopora.loopora_backend.entity.enums.DeliveryTrackingStatus;
 import com.loopora.loopora_backend.entity.enums.ExchangeStatus;
+import com.loopora.loopora_backend.entity.enums.FulfillmentMode;
 import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -74,6 +76,29 @@ public class Exchange {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 40)
     private ExchangeStatus status = ExchangeStatus.RESERVED;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "tracking_status", length = 32)
+    private DeliveryTrackingStatus trackingStatus = DeliveryTrackingStatus.ACCEPTED;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "fulfillment_mode", length = 32)
+    private FulfillmentMode fulfillmentMode = FulfillmentMode.LOCAL_COLLECTION;
+
+    @Column(name = "carrier_name", length = 120)
+    private String carrierName;
+
+    @Column(name = "tracking_reference", length = 120)
+    private String trackingReference;
+
+    @Column(name = "tracking_updated_at")
+    private Instant trackingUpdatedAt;
+
+    @Column(name = "schedule_version")
+    private Integer scheduleVersion = 0;
+
+    @Column(name = "otp_verified_at")
+    private Instant otpVerifiedAt;
 
     @Column(name = "completed_at")
     private LocalDateTime completedAt;
@@ -149,6 +174,34 @@ public class Exchange {
 
     public ExchangeStatus getStatus() { return status; }
     public void setStatus(ExchangeStatus status) { this.status = status; }
+
+    public DeliveryTrackingStatus getTrackingStatus() {
+        return trackingStatus != null ? trackingStatus : DeliveryTrackingStatus.ACCEPTED;
+    }
+    public void setTrackingStatus(DeliveryTrackingStatus trackingStatus) {
+        this.trackingStatus = trackingStatus;
+        this.trackingUpdatedAt = Instant.now();
+    }
+
+    public FulfillmentMode getFulfillmentMode() {
+        return fulfillmentMode != null ? fulfillmentMode : FulfillmentMode.LOCAL_COLLECTION;
+    }
+    public void setFulfillmentMode(FulfillmentMode fulfillmentMode) { this.fulfillmentMode = fulfillmentMode; }
+
+    public String getCarrierName() { return carrierName; }
+    public void setCarrierName(String carrierName) { this.carrierName = carrierName; }
+
+    public String getTrackingReference() { return trackingReference; }
+    public void setTrackingReference(String trackingReference) { this.trackingReference = trackingReference; }
+
+    public Instant getTrackingUpdatedAt() { return trackingUpdatedAt; }
+    public void setTrackingUpdatedAt(Instant trackingUpdatedAt) { this.trackingUpdatedAt = trackingUpdatedAt; }
+
+    public int getScheduleVersion() { return scheduleVersion != null ? scheduleVersion : 0; }
+    public void setScheduleVersion(Integer scheduleVersion) { this.scheduleVersion = scheduleVersion; }
+
+    public Instant getOtpVerifiedAt() { return otpVerifiedAt; }
+    public void setOtpVerifiedAt(Instant otpVerifiedAt) { this.otpVerifiedAt = otpVerifiedAt; }
 
     public LocalDateTime getCompletedAt() { return completedAt; }
     public void setCompletedAt(LocalDateTime completedAt) { this.completedAt = completedAt; }

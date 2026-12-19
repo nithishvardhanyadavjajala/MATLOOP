@@ -31,11 +31,19 @@ public class JwtTokenProvider {
                 .subject(principal.getEmail())
                 .claim("uid", principal.getId())
                 .claim("role", principal.getRole().name())
+                .claim("activeWorkspace", principal.getRole().name())
+                .claim("canBuy", principal.isCanBuy())
+                .claim("canSupply", principal.isCanSupply())
+                .claim("emailVerified", principal.isEmailVerified())
                 .claim("name", principal.getName())
                 .issuedAt(now)
                 .expiration(expiry)
                 .signWith(secretKey)
                 .compact();
+    }
+
+    public long getExpirationMs() {
+        return expirationMs;
     }
 
     public String getEmailFromToken(String token) {

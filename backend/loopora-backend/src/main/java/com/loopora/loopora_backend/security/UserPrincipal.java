@@ -16,6 +16,10 @@ public class UserPrincipal implements UserDetails {
     private final String email;
     private final String passwordHash;
     private final UserRole role;
+    private final boolean canBuy;
+    private final boolean canSupply;
+    private final boolean emailVerified;
+    private final String preferredLanguage;
     private final boolean active;
 
     public UserPrincipal(User user) {
@@ -24,6 +28,10 @@ public class UserPrincipal implements UserDetails {
         this.email = user.getEmail();
         this.passwordHash = user.getPasswordHash();
         this.role = user.getRole();
+        this.canBuy = user.isCanBuy();
+        this.canSupply = user.isCanSupply();
+        this.emailVerified = user.isEmailVerified();
+        this.preferredLanguage = user.getPreferredLanguage();
         this.active = user.isActive();
     }
 
@@ -31,6 +39,10 @@ public class UserPrincipal implements UserDetails {
     public String getName() { return name; }
     public String getEmail() { return email; }
     public UserRole getRole() { return role; }
+    public boolean isCanBuy() { return canBuy; }
+    public boolean isCanSupply() { return canSupply; }
+    public boolean isEmailVerified() { return emailVerified; }
+    public String getPreferredLanguage() { return preferredLanguage; }
 
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {

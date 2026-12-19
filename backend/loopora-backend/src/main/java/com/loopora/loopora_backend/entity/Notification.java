@@ -34,6 +34,12 @@ public class Notification {
     @Column(name = "reference_id")
     private Long referenceId;
 
+    @Column(name = "action_route", length = 255)
+    private String actionRoute;
+
+    @Column(name = "dedup_key", length = 180)
+    private String dedupKey;
+
     @Column(name = "is_read", nullable = false)
     private boolean isRead = false;
 
@@ -65,6 +71,12 @@ public class Notification {
 
     public Long getReferenceId() { return referenceId; }
     public void setReferenceId(Long referenceId) { this.referenceId = referenceId; }
+
+    public String getActionRoute() { return actionRoute; }
+    public void setActionRoute(String actionRoute) { this.actionRoute = actionRoute; }
+
+    public String getDedupKey() { return dedupKey; }
+    public void setDedupKey(String dedupKey) { this.dedupKey = dedupKey; }
 
     public boolean isRead() { return isRead; }
     public void setRead(boolean read) { isRead = read; }

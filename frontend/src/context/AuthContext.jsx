@@ -1,5 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { authService } from '../services/authService';
+import { clearAuthStorage } from '../services/api';
+import i18n from '../i18n';
 
 const AuthContext = createContext(null);
 
@@ -25,18 +27,34 @@ export function AuthProvider({ children }) {
       .then((profile) => {
         setUser(profile);
         localStorage.setItem('matloop_user', JSON.stringify(profile));
+        if (profile.preferredLanguage && ['en', 'te', 'hi'].includes(profile.preferredLanguage)) {
+          const currentLang = localStorage.getItem('matloop_lang');
+          if (!currentLang) {
+            i18n.changeLanguage(profile.preferredLanguage);
+            localStorage.setItem('matloop_lang', profile.preferredLanguage);
+          }
+        }
       })
       .catch(() => {
-        logout();
+        logoutLocal();
       })
       .finally(() => setLoading(false));
   }, [token]);
 
   const loginSuccess = (authData) => {
     localStorage.setItem('matloop_token', authData.token);
+    if (authData.refreshToken) {
+      localStorage.setItem('matloop_refresh_token', authData.refreshToken);
+    }
     localStorage.setItem('matloop_user', JSON.stringify(authData.user));
     setToken(authData.token);
     setUser(authData.user);
+  };
+
+  const switchWorkspace = async (workspace) => {
+    const authData = await authService.switchWorkspace(workspace);
+    loginSuccess(authData);
+    return authData;
   };
 
   const refreshUser = (updatedUser) => {
@@ -44,13 +62,23 @@ export function AuthProvider({ children }) {
     setUser(updatedUser);
   };
 
-  const logout = () => {
-    localStorage.removeItem('matloop_token');
-    localStorage.removeItem('matloop_user');
-    localStorage.removeItem('reloop_token');
-    localStorage.removeItem('reloop_user');
+  const logoutLocal = () => {
+    clearAuthStorage();
     setToken(null);
     setUser(null);
+  };
+
+  const logout = async () => {
+    const rt = localStorage.getItem('matloop_refresh_token');
+    try {
+      if (token) {
+        await authService.logout(rt);
+      }
+    } catch {
+      // Clear local session regardless of server reachability
+    } finally {
+      logoutLocal();
+    }
   };
 
   const dashboardPath = user
@@ -58,12 +86,21 @@ export function AuthProvider({ children }) {
       ? '/dashboard/supplier'
       : user.role === 'BUYER'
       ? '/dashboard/buyer'
-      : '/dashboard/verifier'
+      : '/verifier/workspace'
     : '/login';
 
   return (
     <AuthContext.Provider
-      value={{ user, token, loading, loginSuccess, refreshUser, logout, dashboardPath }}
+      value={{
+        user,
+        token,
+        loading,
+        loginSuccess,
+        switchWorkspace,
+        refreshUser,
+        logout,
+        dashboardPath,
+      }}
     >
       {children}
     </AuthContext.Provider>

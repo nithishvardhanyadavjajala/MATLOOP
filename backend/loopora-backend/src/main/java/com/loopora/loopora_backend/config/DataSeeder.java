@@ -82,6 +82,8 @@ public class DataSeeder implements CommandLineRunner {
         createSampleImages();
         migrateLegacyDiskUploadsToDatabase();
         upgradeSampleSvgUrlsToRealPhotos();
+        backfillWorkspaceCapabilities();
+        seedExtraCatalogIfMissing();
         if (userRepository.count() > 0) {
             return;
         }
@@ -283,6 +285,11 @@ public class DataSeeder implements CommandLineRunner {
         u.setPasswordHash(passwordEncoder.encode(rawPassword));
         u.setRole(role);
         u.setActive(true);
+        u.setCanBuy(role != UserRole.NETWORK_VERIFIER);
+        u.setCanSupply(role != UserRole.NETWORK_VERIFIER);
+        u.setEmailVerified(true);
+        u.setEmailVerifiedAt(java.time.Instant.now());
+        u.setPreferredLanguage("en");
         u = userRepository.save(u);
 
         BusinessProfile bp = new BusinessProfile();
@@ -302,6 +309,20 @@ public class DataSeeder implements CommandLineRunner {
                                     String composition, String dimensions, BigDecimal qty, BigDecimal avail,
                                     BigDecimal reserved, String unit, ConditionGrade grade, String location,
                                     String city, String areaCode, String terms, MaterialStatus status, String imgUrl) {
+        return createMaterialWithPricing(supplier, title, category, desc, composition, dimensions,
+                qty, avail, reserved, unit, grade, location, city, areaCode, terms, status, imgUrl,
+                (category == MaterialCategory.WOOD || category == MaterialCategory.EQUIPMENT) ? PricingMode.NEGOTIABLE
+                        : (category == MaterialCategory.EVENT_FIXTURES ? PricingMode.FIXED : PricingMode.FREE),
+                category == MaterialCategory.EQUIPMENT ? new BigDecimal("2800.00")
+                        : (category == MaterialCategory.WOOD ? new BigDecimal("420.00")
+                        : (category == MaterialCategory.EVENT_FIXTURES ? new BigDecimal("1950.00") : null)));
+    }
+
+    private Material createMaterialWithPricing(
+            User supplier, String title, MaterialCategory category, String desc, String composition, String dimensions,
+            BigDecimal qty, BigDecimal avail, BigDecimal reserved, String unit, ConditionGrade grade,
+            String location, String city, String areaCode, String terms, MaterialStatus status, String imgUrl,
+            PricingMode pricingMode, BigDecimal unitPrice) {
         Material m = new Material();
         m.setSupplier(supplier);
         m.setTitle(title);
@@ -328,6 +349,10 @@ public class DataSeeder implements CommandLineRunner {
         m.setAvailabilityStart(LocalDate.now());
         m.setAvailabilityEnd(LocalDate.now().plusDays(45));
         m.setPickupTerms(terms);
+        m.setPricingMode(pricingMode != null ? pricingMode : PricingMode.FREE);
+        m.setUnitPrice(m.getPricingMode() == PricingMode.FREE ? null : unitPrice);
+        m.setCurrency("INR");
+        m.setApproximateLocationOnly(Boolean.TRUE);
         m.setStatus(status);
 
         MaterialImage img = new MaterialImage();
@@ -341,6 +366,126 @@ public class DataSeeder implements CommandLineRunner {
         return materialRepository.save(m);
     }
 
+    private void seedExtraCatalogIfMissing() {
+        User sup1 = userRepository.findByEmailIgnoreCase("supplier@reloop.market").orElse(null);
+        User sup2 = userRepository.findByEmailIgnoreCase("events@reloop.market").orElse(null);
+        if (sup1 == null && sup2 == null) {
+            return;
+        }
+        User primarySup = sup1 != null ? sup1 : sup2;
+        User secondarySup = sup2 != null ? sup2 : sup1;
+
+        seedExtraItem(primarySup, "Reclaimed Burma Teak Timber Planks", MaterialCategory.WOOD,
+                "Seasoned reclaimed teak planks salvaged from commercial interior retrofit. De-nailed, planed, and dry stacked on skids.",
+                "100% Reclaimed Tectona Grandis Hardwood", "2400mm x 150mm x 38mm",
+                new BigDecimal("120.00"), "planks", ConditionGrade.LIKE_NEW,
+                "Peenya Industrial Area, Dock 3, Bengaluru", "Bengaluru", "560058",
+                "Forklift loading available Mon-Sat 9:00-18:00.", "/api/uploads/reclaimed-teak-planks.jpg",
+                PricingMode.NEGOTIABLE, new BigDecimal("850.00"));
+
+        seedExtraItem(primarySup, "Cold-Rolled Galvanized Steel Sheet Coils", MaterialCategory.METAL,
+                "Surplus prime-grade galvanized steel sheet coils from HVAC duct fabrication line. Moisture-wrapped on heavy pallets.",
+                "GI Zinc-Coated Mild Steel (IS 277)", "1220mm width x 0.8mm gauge",
+                new BigDecimal("450.00"), "kg", ConditionGrade.NEW_SURPLUS,
+                "Bommasandra Phase II, Bengaluru", "Bengaluru", "560099",
+                "Overhead crane loading provided at Bay 1.", "/api/uploads/aluminum-trusses.jpg",
+                PricingMode.FIXED, new BigDecimal("92.00"));
+
+        seedExtraItem(secondarySup, "Bare Copper Electrical Busbar Offcuts", MaterialCategory.METAL,
+                "High-conductivity electrolytic tough pitch copper busbar trimmings from switchgear assembly. Clean and unoxidized.",
+                "99.9% ETP Copper (Cu-ETP)", "600mm x 50mm x 10mm",
+                new BigDecimal("85.00"), "kg", ConditionGrade.NEW_SURPLUS,
+                "Whitefield Industrial Estate, Bengaluru", "Bengaluru", "560066",
+                "Weighed on certified digital scale at dispatch.", "/api/uploads/aluminum-trusses.jpg",
+                PricingMode.FIXED, new BigDecimal("740.00"));
+
+        seedExtraItem(primarySup, "Recycled Polypropylene Industrial Shipping Pallets", MaterialCategory.PACKAGING,
+                "4-way forklift-entry heavy-duty recycled PP pallets rated for 1500 kg dynamic load. Washed and stack-tested.",
+                "100% Post-Industrial Recycled Polypropylene", "1200mm x 1000mm x 150mm",
+                new BigDecimal("90.00"), "units", ConditionGrade.GOOD,
+                "Peenya Phase II, Yard B, Bengaluru", "Bengaluru", "560058",
+                "Minimum 10 pallets per dispatch or full-lot pickup.", "/api/uploads/hdpe-crates.jpg",
+                PricingMode.NEGOTIABLE, new BigDecimal("520.00"));
+
+        seedExtraItem(primarySup, "Clear Recycled PET Bottle Flakes & Granules", MaterialCategory.PLASTIC,
+                "Hot-washed clear rPET granules packed in clean FIBC bulk bags for thermoforming and strapping extrusion.",
+                "Food-Grade Recycled Polyethylene Terephthalate", "3mm uniform pellets (25kg bags)",
+                new BigDecimal("600.00"), "kg", ConditionGrade.NEW_SURPLUS,
+                "Electronic City Phase 1, Bengaluru", "Bengaluru", "560100",
+                "Dry covered bay pickup or carrier pallet dispatch.", "/api/uploads/hdpe-crates.jpg",
+                PricingMode.FIXED, new BigDecimal("115.00"));
+
+        seedExtraItem(secondarySup, "Unbleached Organic Cotton Canvas Fabric Bolts", MaterialCategory.TEXTILE,
+                "Mill-end surplus 12oz unbleached duck canvas rolls ideal for tote manufacturing, upholstery, and workwear.",
+                "100% Unbleached Combed Cotton (340 GSM)", "1500mm width x 40m per roll",
+                new BigDecimal("28.00"), "rolls", ConditionGrade.NEW_SURPLUS,
+                "Koramangala Design Hub, Bengaluru", "Bengaluru", "560034",
+                "Wrapped in moisture-proof sleeves; ready for dispatch.", "/api/uploads/recycled-felt-sheets.jpg",
+                PricingMode.NEGOTIABLE, new BigDecimal("3600.00"));
+
+        seedExtraItem(secondarySup, "Surplus Indigo Selvedge Denim Mill Rolls", MaterialCategory.TEXTILE,
+                "Clean garment-factory leftover indigo denim bolts with consistent dye lot. Zero defects or water stains.",
+                "98% Cotton, 2% Elastane Twill Weave", "1480mm width x 50m per roll",
+                new BigDecimal("18.00"), "rolls", ConditionGrade.LIKE_NEW,
+                "Bommasandra Apparel Park, Bengaluru", "Bengaluru", "560099",
+                "Dock pickup or courier roll-wrapped.", "/api/uploads/acoustic-panels.jpg",
+                PricingMode.FIXED, new BigDecimal("4200.00"));
+
+        seedExtraItem(primarySup, "Reusable Air-Cushion & Bubble Wrap Packaging Rolls", MaterialCategory.PACKAGING,
+                "Clean single-use electronics transit bubble wrap and air-cushion rolls collected and re-spooled for e-commerce reuse.",
+                "Recyclable LDPE Air-Bubble Film", "1000mm width x 50m per roll",
+                new BigDecimal("75.00"), "rolls", ConditionGrade.GOOD,
+                "Peenya Dock 2, Bengaluru", "Bengaluru", "560058",
+                "Free for verified circular packaging partners.", "/api/uploads/kraft-cartons.jpg",
+                PricingMode.FREE, null);
+
+        seedExtraItem(secondarySup, "Architectural Tempered Glass Partition Panels", MaterialCategory.OTHER,
+                "12mm clear toughened glass office partition panels salvaged during corporate floor reconfiguration. Edges polished.",
+                "12mm Toughened Safety Glass (EN 12150)", "2400mm x 1000mm x 12mm",
+                new BigDecimal("22.00"), "panels", ConditionGrade.LIKE_NEW,
+                "Whitefield Tech Park Bay, Bengaluru", "Bengaluru", "560066",
+                "A-frame glass rack transport required.", "/api/uploads/stainless-tables.jpg",
+                PricingMode.NEGOTIABLE, new BigDecimal("2100.00"));
+
+        seedExtraItem(secondarySup, "Modular LED High-Bay Exhibition Lighting Fixtures", MaterialCategory.EVENT_FIXTURES,
+                "150W aluminum UFO LED high-bay fixtures with MeanWell drivers, used across three indoor trade expos. Tested working.",
+                "Die-Cast Aluminum Housing + Polycarbonate Lens", "340mm diameter x 180mm height",
+                new BigDecimal("36.00"), "units", ConditionGrade.REFURBISHED,
+                "Whitefield Expo Warehouse, Bengaluru", "Bengaluru", "560066",
+                "Boxed individually with safety suspension chains.", "/api/uploads/aluminum-trusses.jpg",
+                PricingMode.FREE, null);
+
+        seedExtraItem(primarySup, "Precision Cast-Iron CNC Milling Machine Vises", MaterialCategory.EQUIPMENT,
+                "6-inch hardened jaw precision machine vises retired after workshop tooling upgrade. Smooth lead-screw travel.",
+                "Ductile Cast Iron Body + Hardened Tool Steel Jaws", "420mm x 160mm x 135mm",
+                new BigDecimal("8.00"), "units", ConditionGrade.REFURBISHED,
+                "Peenya Phase II, Tool Room 1, Bengaluru", "Bengaluru", "560058",
+                "Crate packed; ideal for maker labs and repair shops.", "/api/uploads/stainless-tables.jpg",
+                PricingMode.FREE, null);
+
+        seedExtraItem(primarySup, "Kraft Honeycomb Protective Paperboard Sheets", MaterialCategory.PAPER_CARDBOARD,
+                "Rigid 20mm kraft honeycomb void-fill and pallet-layering boards, clean and unprinted. Lightweight plastic-foam alternative.",
+                "100% Recycled Kraft Paperboard Core", "1200mm x 800mm x 20mm",
+                new BigDecimal("240.00"), "sheets", ConditionGrade.NEW_SURPLUS,
+                "Electronic City Phase 1, Bengaluru", "Bengaluru", "560100",
+                "Free for local manufacturers & community shippers.", "/api/uploads/kraft-cartons.jpg",
+                PricingMode.FREE, null);
+    }
+
+    private void seedExtraItem(
+            User supplier, String title, MaterialCategory category, String desc, String composition, String dimensions,
+            BigDecimal qty, String unit, ConditionGrade grade, String location, String city, String areaCode,
+            String terms, String imgUrl, PricingMode pricingMode, BigDecimal unitPrice) {
+        boolean exists = materialRepository.findAll().stream()
+                .anyMatch(m -> title.equalsIgnoreCase(m.getTitle()));
+        if (exists) {
+            return;
+        }
+        createMaterialWithPricing(supplier, title, category, desc, composition, dimensions,
+                qty, qty, BigDecimal.ZERO, unit, grade, location, city, areaCode,
+                terms, MaterialStatus.ACTIVE, imgUrl, pricingMode, unitPrice);
+    }
+
     private void createSampleImages() {
         for (String key : new String[]{
                 "birch-plywood.jpg",
@@ -348,7 +493,9 @@ public class DataSeeder implements CommandLineRunner {
                 "hdpe-crates.jpg",
                 "stainless-tables.jpg",
                 "kraft-cartons.jpg",
-                "acoustic-panels.jpg"
+                "acoustic-panels.jpg",
+                "reclaimed-teak-planks.jpg",
+                "recycled-felt-sheets.jpg"
         }) {
             loadResourcePhotoToDb(key);
         }
@@ -364,6 +511,31 @@ public class DataSeeder implements CommandLineRunner {
         } catch (IOException ex) {
             log.warn("Could not seed photo {}: {}", fileKey, ex.getMessage());
         }
+    }
+
+    private void backfillWorkspaceCapabilities() {
+        userRepository.findAll().forEach(u -> {
+            boolean dirty = false;
+            boolean isVerifier = u.getRole() == UserRole.NETWORK_VERIFIER;
+            if (!isVerifier && (!u.isCanBuy() || !u.isCanSupply())) {
+                u.setCanBuy(true);
+                u.setCanSupply(true);
+                dirty = true;
+            }
+            if (isVerifier && (u.isCanBuy() || u.isCanSupply())) {
+                u.setCanBuy(false);
+                u.setCanSupply(false);
+                dirty = true;
+            }
+            if ((u.getEmail().endsWith("@reloop.market") || u.getEmail().endsWith("@matloop.com")) && !u.isEmailVerified()) {
+                u.setEmailVerified(true);
+                u.setEmailVerifiedAt(java.time.Instant.now());
+                dirty = true;
+            }
+            if (dirty) {
+                userRepository.save(u);
+            }
+        });
     }
 
     private void upgradeSampleSvgUrlsToRealPhotos() {

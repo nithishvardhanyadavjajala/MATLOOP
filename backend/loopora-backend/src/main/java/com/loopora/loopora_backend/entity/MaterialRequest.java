@@ -1,5 +1,6 @@
 package com.loopora.loopora_backend.entity;
 
+import com.loopora.loopora_backend.entity.enums.FulfillmentMode;
 import com.loopora.loopora_backend.entity.enums.RequestStatus;
 import jakarta.persistence.*;
 import java.math.BigDecimal;
@@ -42,6 +43,10 @@ public class MaterialRequest {
 
     @Column(name = "preferred_pickup_date")
     private LocalDate preferredPickupDate;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "fulfillment_mode", nullable = false, length = 30)
+    private FulfillmentMode fulfillmentMode = FulfillmentMode.LOCAL_COLLECTION;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 40)
@@ -92,6 +97,9 @@ public class MaterialRequest {
 
     public LocalDate getPreferredPickupDate() { return preferredPickupDate; }
     public void setPreferredPickupDate(LocalDate preferredPickupDate) { this.preferredPickupDate = preferredPickupDate; }
+
+    public FulfillmentMode getFulfillmentMode() { return fulfillmentMode; }
+    public void setFulfillmentMode(FulfillmentMode fulfillmentMode) { this.fulfillmentMode = fulfillmentMode; }
 
     public RequestStatus getStatus() { return status; }
     public void setStatus(RequestStatus status) { this.status = status; }

@@ -18,7 +18,7 @@ export default function Marquee({ items = DEFAULT_ITEMS, dark = true, slow = fal
   return (
     <div
       className={`marquee-wrapper relative w-full overflow-hidden border-y ${
-        dark ? 'bg-[#0B0D0C] border-white/10 text-white' : 'bg-[#F0F1EC] border-[#DFDFD8] text-[#111413]'
+        dark ? 'bg-[#183836] border-white/15 text-white' : 'bg-[#ECEAE3] dark:bg-[#222F29] border-[#E2E3DC] dark:border-[#2D3932] text-[#171B19] dark:text-[#F2F4EF]'
       } py-4`}
       aria-label="Reusable material categories marquee"
     >
@@ -27,13 +27,13 @@ export default function Marquee({ items = DEFAULT_ITEMS, dark = true, slow = fal
           <div key={idx} className="flex items-center gap-4 px-6 whitespace-nowrap">
             <span
               className={`font-mono-spec text-[11px] font-semibold tracking-widest px-2.5 py-1 rounded ${
-                dark ? 'bg-white/10 text-[#A3E635]' : 'bg-[#111413] text-[#A3E635]'
+                dark ? 'bg-white/10 text-[#A8E63A]' : 'bg-[#234E4B] text-[#A8E63A]'
               }`}
             >
               {item.tag}
             </span>
             <span className="text-sm font-medium tracking-tight opacity-90">{item.label}</span>
-            <span className="text-[#A3E635]/60 text-xs">•</span>
+            <span className="text-[#A8E63A] text-xs">•</span>
           </div>
         ))}
       </div>

@@ -9,6 +9,7 @@ public record CircularityReportResponse(
         long activeListings,
         BigDecimal totalListedQuantity,
         BigDecimal totalRequestedQuantity,
+        BigDecimal totalAcceptedQuantity,
         BigDecimal totalReservedQuantity,
         BigDecimal totalCompletedQuantity,
         BigDecimal totalVerifiedQuantity,

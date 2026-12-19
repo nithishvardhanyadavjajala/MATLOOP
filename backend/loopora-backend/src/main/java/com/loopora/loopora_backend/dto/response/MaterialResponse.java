@@ -3,6 +3,7 @@ package com.loopora.loopora_backend.dto.response;
 import com.loopora.loopora_backend.entity.enums.ConditionGrade;
 import com.loopora.loopora_backend.entity.enums.MaterialCategory;
 import com.loopora.loopora_backend.entity.enums.MaterialStatus;
+import com.loopora.loopora_backend.entity.enums.PricingMode;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -24,6 +25,7 @@ public record MaterialResponse(
         String unit,
         ConditionGrade conditionGrade,
         String location,
+        String publicLocationLabel,
         String city,
         String areaCode,
         Double latitude,
@@ -32,6 +34,9 @@ public record MaterialResponse(
         LocalDate availabilityStart,
         LocalDate availabilityEnd,
         String pickupTerms,
+        PricingMode pricingMode,
+        BigDecimal unitPrice,
+        String currency,
         MaterialStatus status,
         List<MaterialImageResponse> images,
         long openFlagsCount,

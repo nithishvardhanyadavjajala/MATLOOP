@@ -1,151 +1,261 @@
 openapi: 3.0.3
 info:
-  title: ReLoop Market / MATLOOP REST API
-  version: 1.0.0
+  title: MATLOOP (ReLoop Market) B2B Reusable Materials API
+  version: 2.0.0
   description: >
-    Circular economy B2B reusable materials marketplace API.
-    Supports JWT authentication, role-based access control (SUPPLIER, BUYER, NETWORK_VERIFIER),
-    structured material listings, server-side search (category, condition, quantity, distance, pickup window),
-    counter-offer negotiation, atomic stock reservation, two-party handover confirmation, moderation, and circularity reporting.
+    REST API for MATLOOP circular B2B materials marketplace featuring single-account Buyer/Supplier
+    workspace switching, email verification, refresh token rotation, direct material-for-material
+    exchanges, delivery tracking, hashed 6-digit delivery OTPs, optional Stripe test-mode payments,
+    MySQL BLOB uploads with private proof access control, and PDF/CSV circularity reporting.
 servers:
   - url: http://localhost:8080
-    description: Local Spring Boot Server
-components:
-  securitySchemes:
-    bearerAuth:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
 paths:
   /api/auth/register:
     post:
-      summary: Register a new SUPPLIER, BUYER, or NETWORK_VERIFIER organization
-      responses:
-        '201': { description: Created with JWT and user profile }
-        '400': { description: Validation error }
-        '409': { description: Duplicate email }
-  /api/auth/login:
-    post:
-      summary: Authenticate and obtain JWT token
-      responses:
-        '200': { description: Authenticated }
-        '401': { description: Invalid credentials }
-  /api/material-listings:
-    get:
-      summary: Search and filter active reusable material listings
-      parameters:
-        - { name: q, in: query, schema: { type: string } }
-        - { name: category, in: query, schema: { type: string } }
-        - { name: condition, in: query, schema: { type: string } }
-        - { name: minQty, in: query, schema: { type: number } }
-        - { name: city, in: query, schema: { type: string } }
-        - { name: pickupDate, in: query, schema: { type: string, format: date } }
-        - { name: lat, in: query, schema: { type: number } }
-        - { name: lng, in: query, schema: { type: number } }
-        - { name: maxDistanceKm, in: query, schema: { type: number } }
-        - { name: sort, in: query, schema: { type: string, enum: [newest, relevance, distance, quantity_desc, quantity_asc] } }
-        - { name: page, in: query, schema: { type: integer, default: 0 } }
-      responses:
-        '200': { description: Paginated material listings }
-        '400': { description: Invalid query parameter }
-    post:
-      summary: Create a new reusable material listing (SUPPLIER only)
-      security: [{ bearerAuth: [] }]
+      summary: Register Buyer or Supplier organization account (Verifier blocked)
       responses:
         '201': { description: Created }
-        '400': { description: Validation error }
-        '403': { description: Forbidden for non-suppliers }
-        '422': { description: Prohibited/hazardous material rejected }
-  /api/material-listings/{id}:
-    get:
-      summary: Get detailed material specification
-      parameters:
-        - { name: id, in: path, required: true, schema: { type: integer } }
+        '403': { description: Verifier public registration rejected }
+  /api/auth/login:
+    post:
+      summary: Authenticate and receive JWT access + refresh tokens
       responses:
-        '200': { description: Listing details }
-        '404': { description: Not found }
-    put:
-      summary: Update an uncommitted active listing (owning SUPPLIER only)
-      security: [{ bearerAuth: [] }]
-      parameters:
-        - { name: id, in: path, required: true, schema: { type: integer } }
+        '200': { description: Authenticated }
+  /api/auth/refresh:
+    post:
+      summary: Rotate refresh token and issue fresh JWT
+      responses:
+        '200': { description: Refreshed }
+  /api/auth/logout:
+    post:
+      summary: Revoke active refresh tokens
+      responses:
+        '200': { description: Logged out }
+  /api/auth/switch-workspace:
+    post:
+      summary: Switch authenticated business user between BUYER and SUPPLIER workspaces
+      responses:
+        '200': { description: Workspace switched with fresh JWT }
+  /api/auth/verify-email:
+    post:
+      summary: Verify organization email token
+      responses:
+        '200': { description: Email verified }
+  /api/auth/resend-verification:
+    post:
+      summary: Resend email verification message
+      responses:
+        '200': { description: Sent }
+  /api/auth/language:
+    patch:
+      summary: Update persisted user language preference (en, te, hi)
       responses:
         '200': { description: Updated }
-        '409': { description: Locked due to reserved stock }
-  /api/material-listings/{id}/requests:
+  /api/auth/me:
+    get:
+      summary: Get current user profile and workspace capabilities
+      responses:
+        '200': { description: OK }
+  /api/profile:
+    get:
+      summary: Get organization profile
+      responses:
+        '200': { description: OK }
+    put:
+      summary: Update organization profile
+      responses:
+        '200': { description: Updated }
+  /api/material-listings:
+    get:
+      summary: Search and filter available materials with Haversine distance
+      responses:
+        '200': { description: OK }
     post:
-      summary: Request material quantity and optional quote (BUYER only)
-      security: [{ bearerAuth: [] }]
-      parameters:
-        - { name: id, in: path, required: true, schema: { type: integer } }
+      summary: Create material listing (Supplier workspace only)
       responses:
-        '201': { description: Request created }
-        '409': { description: Listing unavailable }
-        '422': { description: Requested quantity exceeds available stock }
-  /api/exchange-requests/{id}:
-    patch:
-      summary: Accept, reject, counter-offer, or cancel an exchange request
-      security: [{ bearerAuth: [] }]
-      parameters:
-        - { name: id, in: path, required: true, schema: { type: integer } }
+        '201': { description: Created }
+  /api/material-listings/my:
+    get:
+      summary: List listings owned by authenticated supplier
       responses:
-        '200': { description: Request updated (ACCEPT reserves stock atomically) }
-        '403': { description: Unauthorized role/turn }
-        '409': { description: Insufficient remaining stock or finalized state }
-  /api/exchanges/{id}/schedule:
+        '200': { description: OK }
+  /api/material-listings/{id}:
+    get:
+      summary: Get listing details
+      responses:
+        '200': { description: OK }
+    put:
+      summary: Update unlocked listing (409 if reserved)
+      responses:
+        '200': { description: Updated }
+    delete:
+      summary: Archive unlocked listing
+      responses:
+        '200': { description: Archived }
+  /api/material-listings/{id}/images:
     post:
-      summary: Schedule pickup slot and collection location (BUYER or SUPPLIER)
-      security: [{ bearerAuth: [] }]
-      parameters:
-        - { name: id, in: path, required: true, schema: { type: integer } }
+      summary: Upload material photos into MySQL stored_files
       responses:
-        '200': { description: Collection scheduled }
-        '403': { description: Forbidden }
-  /api/exchanges/{id}/handover:
-    post:
-      summary: Confirm handed-over/collected quantity (two-party handover)
-      security: [{ bearerAuth: [] }]
-      parameters:
-        - { name: id, in: path, required: true, schema: { type: integer } }
-      responses:
-        '201': { description: Confirmation recorded (DISPUTED if quantities differ) }
-        '422': { description: Invalid confirmation quantity }
-  /api/exchanges/{id}/verify:
-    post:
-      summary: Verify completed exchange or resolve dispute (NETWORK_VERIFIER only)
-      security: [{ bearerAuth: [] }]
-      parameters:
-        - { name: id, in: path, required: true, schema: { type: integer } }
-      responses:
-        '200': { description: Exchange verified or rejected }
-        '403': { description: Forbidden }
+        '201': { description: Uploaded }
   /api/material-listings/{id}/flags:
     post:
-      summary: Flag prohibited, unsafe, or misclassified listing
-      security: [{ bearerAuth: [] }]
-      parameters:
-        - { name: id, in: path, required: true, schema: { type: integer } }
+      summary: Flag listing for verifier moderation
       responses:
-        '201': { description: Flag submitted }
+        '201': { description: Flagged }
+  /api/material-listings/{id}/requests:
+    post:
+      summary: Submit quantity/quote request (Buyer workspace)
+      responses:
+        '201': { description: Created }
+  /api/exchange-requests:
+    get:
+      summary: List Buyer/Supplier requests (blocked for Verifier)
+      responses:
+        '200': { description: OK }
+  /api/exchange-requests/{id}:
+    get:
+      summary: Get request negotiation timeline (blocked for Verifier)
+      responses:
+        '200': { description: OK }
+    patch:
+      summary: Accept, Counter, Reject, or Cancel request
+      responses:
+        '200': { description: Updated }
+  /api/direct-exchanges:
+    get:
+      summary: List direct material-for-material exchanges
+      responses:
+        '200': { description: OK }
+    post:
+      summary: Propose direct material-for-material barter swap
+      responses:
+        '201': { description: Proposed }
+  /api/direct-exchanges/{id}/action:
+    patch:
+      summary: Counter, Accept & Reserve, Schedule, Progress, Handover, Reject, Cancel, or Dispute swap
+      responses:
+        '200': { description: Updated }
+  /api/exchanges:
+    get:
+      summary: List exchanges (Verifier scoped to COMPLETED/DISPUTED/VERIFIED/CANCELLED)
+      responses:
+        '200': { description: OK }
+  /api/exchanges/{id}/schedule:
+    post:
+      summary: Schedule or reschedule pickup slot (rescheduling invalidates old Delivery OTP)
+      responses:
+        '200': { description: Scheduled }
+  /api/exchanges/{id}/tracking:
+    get:
+      summary: View delivery tracking state, timeline, and masked OTP status
+      responses:
+        '200': { description: OK }
+    post:
+      summary: Advance validated delivery tracking state
+      responses:
+        '200': { description: Updated }
+  /api/exchanges/{id}/otp/generate:
+    post:
+      summary: Generate and email 6-digit hashed delivery OTP to buyer
+      responses:
+        '200': { description: Dispatched }
+  /api/exchanges/{id}/otp/verify:
+    post:
+      summary: Verify buyer's 6-digit handover OTP (Supplier only)
+      responses:
+        '200': { description: Verified }
+  /api/exchanges/{id}/proof-upload:
+    post:
+      summary: Upload private handover proof stored in MySQL stored_files
+      responses:
+        '201': { description: Uploaded }
+  /api/exchanges/{id}/handover:
+    post:
+      summary: Confirm handover/collection quantity; auto-disputes mismatches
+      responses:
+        '201': { description: Recorded }
+  /api/exchanges/{id}/dispute:
+    post:
+      summary: Escalate exchange dispute to verifier
+      responses:
+        '200': { description: Disputed }
+  /api/exchanges/{id}/verify:
+    post:
+      summary: Verifier verifies or rejects exchange
+      responses:
+        '200': { description: Verified }
+  /api/flags:
+    get:
+      summary: List moderation flags
+      responses:
+        '200': { description: OK }
   /api/flags/{id}/review:
     patch:
-      summary: Approve or reject/suspend a flagged listing (NETWORK_VERIFIER only)
-      security: [{ bearerAuth: [] }]
-      parameters:
-        - { name: id, in: path, required: true, schema: { type: integer } }
+      summary: Approve or suspend flagged listing (Verifier only)
       responses:
-        '200': { description: Flag resolved }
+        '200': { description: Reviewed }
+  /api/verifier/health:
+    get:
+      summary: Secure verifier system health endpoint (no secrets exposed)
+      responses:
+        '200': { description: Healthy }
+  /api/verifier/audit-history:
+    get:
+      summary: Verifier moderation and verification audit history
+      responses:
+        '200': { description: OK }
+  /api/payments/config:
+    get:
+      summary: Public Stripe Test Mode publishable config
+      responses:
+        '200': { description: OK }
+  /api/payments/exchanges/{exchangeId}/intent:
+    post:
+      summary: Create test-mode Stripe PaymentIntent
+      responses:
+        '200': { description: Created }
+  /api/payments/verify/{paymentIntentId}:
+    post:
+      summary: Server-side Stripe PaymentIntent verification
+      responses:
+        '200': { description: Verified }
+  /api/payments/webhook:
+    post:
+      summary: Stripe webhook receiver (rejects unconfigured/invalid signature)
+      responses:
+        '200': { description: Processed }
   /api/reports/circularity:
     get:
-      summary: View listed, requested, reserved, completed, and verified totals
-      security: [{ bearerAuth: [] }]
+      summary: Live circularity analytics totals from database
       responses:
-        '200': { description: Circularity metrics report }
-        '401': { description: Unauthenticated }
-        '403': { description: Forbidden }
+        '200': { description: OK }
   /api/reports/circularity/export:
     get:
-      summary: Export exchange circularity records as CSV
-      security: [{ bearerAuth: [] }]
+      summary: Download circularity CSV export
       responses:
-        '200': { description: CSV file download }
+        '200': { description: CSV file }
+  /api/reports/circularity/export/pdf:
+    get:
+      summary: Download OpenPDF circularity audit PDF
+      responses:
+        '200': { description: PDF file }
+  /api/dashboard/summary:
+    get:
+      summary: Role-scoped live dashboard metrics
+      responses:
+        '200': { description: OK }
+  /api/notifications:
+    get:
+      summary: List authenticated user's notifications
+      responses:
+        '200': { description: OK }
+  /api/notifications/read-all:
+    patch:
+      summary: Mark notifications read
+      responses:
+        '200': { description: Marked read }
+  /api/uploads/{filename}:
+    get:
+      summary: Retrieve stored file (enforces auth + participant/verifier check on private proofs)
+      responses:
+        '200': { description: Binary content }

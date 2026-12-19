@@ -3,6 +3,7 @@ package com.loopora.loopora_backend.entity;
 import com.loopora.loopora_backend.entity.enums.ConditionGrade;
 import com.loopora.loopora_backend.entity.enums.MaterialCategory;
 import com.loopora.loopora_backend.entity.enums.MaterialStatus;
+import com.loopora.loopora_backend.entity.enums.PricingMode;
 import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -82,6 +83,19 @@ public class Material {
 
     @Column(name = "pickup_terms", nullable = false, columnDefinition = "TEXT")
     private String pickupTerms;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "pricing_mode", length = 24)
+    private PricingMode pricingMode = PricingMode.FREE;
+
+    @Column(name = "unit_price", precision = 12, scale = 2)
+    private BigDecimal unitPrice;
+
+    @Column(length = 10)
+    private String currency = "INR";
+
+    @Column(name = "approximate_location_only")
+    private Boolean approximateLocationOnly = Boolean.TRUE;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 40)
@@ -178,6 +192,18 @@ public class Material {
 
     public String getPickupTerms() { return pickupTerms; }
     public void setPickupTerms(String pickupTerms) { this.pickupTerms = pickupTerms; }
+
+    public PricingMode getPricingMode() { return pricingMode != null ? pricingMode : PricingMode.FREE; }
+    public void setPricingMode(PricingMode pricingMode) { this.pricingMode = pricingMode != null ? pricingMode : PricingMode.FREE; }
+
+    public BigDecimal getUnitPrice() { return unitPrice; }
+    public void setUnitPrice(BigDecimal unitPrice) { this.unitPrice = unitPrice; }
+
+    public String getCurrency() { return currency != null && !currency.isBlank() ? currency : "INR"; }
+    public void setCurrency(String currency) { this.currency = currency != null && !currency.isBlank() ? currency : "INR"; }
+
+    public boolean isApproximateLocationOnly() { return approximateLocationOnly == null || approximateLocationOnly; }
+    public void setApproximateLocationOnly(Boolean approximateLocationOnly) { this.approximateLocationOnly = approximateLocationOnly; }
 
     public MaterialStatus getStatus() { return status; }
     public void setStatus(MaterialStatus status) { this.status = status; }

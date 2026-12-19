@@ -39,13 +39,18 @@ public class FileStorageService {
     }
 
     @Transactional
-    public StoredFile storeImage(MultipartFile file) {
-        return store(file, ALLOWED_IMAGE_TYPES, "Only JPEG, PNG, WEBP, or GIF images are allowed");
+    public StoredFile storeProof(MultipartFile file) {
+        return store(file, ALLOWED_PROOF_TYPES, "Only image or PDF handover proofs are allowed", true, null, null);
     }
 
     @Transactional
-    public StoredFile storeProof(MultipartFile file) {
-        return store(file, ALLOWED_PROOF_TYPES, "Only image or PDF handover proofs are allowed");
+    public StoredFile storeProof(MultipartFile file, Long ownerUserId, Long exchangeId) {
+        return store(file, ALLOWED_PROOF_TYPES, "Only image or PDF handover proofs are allowed", true, ownerUserId, exchangeId);
+    }
+
+    @Transactional
+    public StoredFile storeImage(MultipartFile file) {
+        return store(file, ALLOWED_IMAGE_TYPES, "Only JPEG, PNG, WEBP, or GIF images are allowed", false, null, null);
     }
 
     @Transactional
@@ -62,7 +67,8 @@ public class FileStorageService {
         storedFileRepository.save(entity);
     }
 
-    private StoredFile store(MultipartFile file, Set<String> allowedTypes, String typeErrorMsg) {
+    private StoredFile store(MultipartFile file, Set<String> allowedTypes, String typeErrorMsg,
+                             boolean privateAccess, Long ownerUserId, Long relatedExchangeId) {
         if (file == null || file.isEmpty()) {
             throw new BadRequestException("Uploaded file must not be empty");
         }
@@ -86,6 +92,9 @@ public class FileStorageService {
             entity.setFileName(originalName);
             entity.setContentType(contentType.toLowerCase());
             entity.setFileSize(bytes.length);
+            entity.setPrivateAccess(privateAccess);
+            entity.setOwnerUserId(ownerUserId);
+            entity.setRelatedExchangeId(relatedExchangeId);
             entity.setFileData(bytes);
             storedFileRepository.save(entity);
             return new StoredFile(fileKey, originalName, contentType.toLowerCase(), bytes.length, "/api/uploads/" + fileKey);
@@ -97,7 +106,9 @@ public class FileStorageService {
     @Transactional(readOnly = true)
     public LoadedFile loadFile(String fileKey) {
         return storedFileRepository.findByFileKey(fileKey)
-                .map(entity -> new LoadedFile(entity.getFileData(), entity.getContentType(), entity.getFileName()))
+                .map(entity -> new LoadedFile(
+                        entity.getFileData(), entity.getContentType(), entity.getFileName(),
+                        entity.isPrivateAccess(), entity.getOwnerUserId(), entity.getRelatedExchangeId()))
                 .orElseGet(() -> loadLegacyDiskFallback(fileKey));
     }
 
@@ -112,7 +123,7 @@ public class FileStorageService {
             if (probed == null) {
                 probed = inferContentType(fileKey);
             }
-            return new LoadedFile(bytes, probed, fileKey);
+            return new LoadedFile(bytes, probed, fileKey, false, null, null);
         } catch (IOException ex) {
             throw new ResourceNotFoundException("File not found: " + fileKey);
         }
@@ -130,5 +141,5 @@ public class FileStorageService {
     }
 
     public record StoredFile(String storedFilename, String originalName, String contentType, long size, String url) {}
-    public record LoadedFile(byte[] data, String contentType, String fileName) {}
+    public record LoadedFile(byte[] data, String contentType, String fileName, boolean privateAccess, Long ownerUserId, Long relatedExchangeId) {}
 }

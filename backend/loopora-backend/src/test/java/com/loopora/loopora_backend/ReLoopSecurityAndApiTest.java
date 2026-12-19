@@ -1,5 +1,12 @@
 package com.loopora.loopora_backend;
 
+import com.loopora.loopora_backend.dto.request.RegisterRequest;
+import com.loopora.loopora_backend.entity.EmailVerificationToken;
+import com.loopora.loopora_backend.entity.enums.UserRole;
+import com.loopora.loopora_backend.repository.EmailOutboxRepository;
+import com.loopora.loopora_backend.repository.EmailVerificationTokenRepository;
+import com.loopora.loopora_backend.repository.UserRepository;
+import com.loopora.loopora_backend.service.AuthService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -11,6 +18,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Instant;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -22,6 +30,18 @@ class ReLoopSecurityAndApiTest {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private AuthService authService;
+
+    @Autowired
+    private EmailVerificationTokenRepository verificationTokenRepository;
+
+    @Autowired
+    private EmailOutboxRepository outboxRepository;
+
+    @Autowired
+    private UserRepository userRepository;
 
     private final HttpClient client = HttpClient.newHttpClient();
 
@@ -49,27 +69,66 @@ class ReLoopSecurityAndApiTest {
         HttpResponse<String> unauth = send("GET", "/api/exchange-requests", null, null);
         assertEquals(401, unauth.statusCode());
 
-        // 2. Register Supplier, Buyer, Verifier
+        // 2. Register Supplier, Buyer -> verification required (no JWT yet, dual emails queued), then verify and log in
         String supReg = """
                 {"name":"Http Supplier","email":"http-sup@test.local","password":"Password@1","role":"SUPPLIER","organizationName":"Http Woodworks","city":"Bengaluru"}
                 """;
         HttpResponse<String> supRes = send("POST", "/api/auth/register", supReg, null);
         assertEquals(201, supRes.statusCode());
-        String supToken = objectMapper.readTree(supRes.body()).get("token").asText();
+        JsonNode supRegJson = objectMapper.readTree(supRes.body());
+        assertFalse(supRegJson.get("verificationRequired").asBoolean());
+        assertFalse(supRegJson.get("token").isNull());
+
+        // Verify optional welcome email was queued in email_outbox
+        long supId = supRegJson.get("user").get("id").asLong();
+        assertTrue(outboxRepository.existsByDedupKey("REG_CONFIRM_" + supId));
+
+        HttpResponse<String> supLoginRes = send("POST", "/api/auth/login",
+                "{\"email\":\"http-sup@test.local\",\"password\":\"Password@1\"}", null);
+        assertEquals(200, supLoginRes.statusCode());
+        String supToken = objectMapper.readTree(supLoginRes.body()).get("token").asText();
 
         String buyReg = """
                 {"name":"Http Buyer","email":"http-buy@test.local","password":"Password@1","role":"BUYER","organizationName":"Http Makers","city":"Bengaluru"}
                 """;
         HttpResponse<String> buyRes = send("POST", "/api/auth/register", buyReg, null);
         assertEquals(201, buyRes.statusCode());
-        String buyToken = objectMapper.readTree(buyRes.body()).get("token").asText();
+        long buyId = objectMapper.readTree(buyRes.body()).get("user").get("id").asLong();
+        EmailVerificationToken buyVerTok = new EmailVerificationToken();
+        buyVerTok.setUser(userRepository.findById(buyId).orElseThrow());
+        buyVerTok.setTokenHash(AuthService.sha256Hex("http-buy-verify-token"));
+        buyVerTok.setExpiresAt(Instant.now().plusSeconds(3600));
+        verificationTokenRepository.save(buyVerTok);
+        assertEquals(200, send("POST", "/api/auth/verify-email", "{\"token\":\"http-buy-verify-token\"}", null).statusCode());
+        HttpResponse<String> buyLoginRes = send("POST", "/api/auth/login",
+                "{\"email\":\"http-buy@test.local\",\"password\":\"Password@1\"}", null);
+        assertEquals(200, buyLoginRes.statusCode());
+        String buyToken = objectMapper.readTree(buyLoginRes.body()).get("token").asText();
+
+        // Brand-new buyer org report MUST be completely zero (scoped, never global)
+        HttpResponse<String> newOrgReport = send("GET", "/api/reports/circularity", null, buyToken);
+        assertEquals(200, newOrgReport.statusCode());
+        JsonNode newOrgReportJson = objectMapper.readTree(newOrgReport.body());
+        assertEquals(0, newOrgReportJson.get("totalListings").asLong());
+        assertEquals(0.0, newOrgReportJson.get("totalListedQuantity").asDouble());
+        assertEquals(0.0, newOrgReportJson.get("totalVerifiedQuantity").asDouble());
 
         String verReg = """
                 {"name":"Http Verifier","email":"http-ver@test.local","password":"Password@1","role":"NETWORK_VERIFIER","organizationName":"Http Trust","city":"Bengaluru"}
                 """;
-        HttpResponse<String> verRes = send("POST", "/api/auth/register", verReg, null);
-        assertEquals(201, verRes.statusCode());
-        String verToken = objectMapper.readTree(verRes.body()).get("token").asText();
+        HttpResponse<String> publicVerRes = send("POST", "/api/auth/register", verReg, null);
+        assertEquals(403, publicVerRes.statusCode());
+
+        String verToken = authService.provisionVerifierForSetup(new RegisterRequest(
+                "Http Verifier", "http-ver@test.local", "Password@1", UserRole.NETWORK_VERIFIER,
+                "Http Trust", "Verifier", null, null, "Bengaluru", "560001")).token();
+
+        // Verifier isolation checks: cannot access buyer/supplier requests, can access verifier health
+        assertEquals(403, send("GET", "/api/exchange-requests", null, verToken).statusCode());
+        HttpResponse<String> healthRes = send("GET", "/api/verifier/health", null, verToken);
+        assertEquals(200, healthRes.statusCode());
+        assertEquals("UP", objectMapper.readTree(healthRes.body()).get("status").asText());
+        assertEquals(403, send("GET", "/api/verifier/health", null, supToken).statusCode());
 
         // 3. Validation error (negative quantity & missing fields) -> 400 with fieldErrors
         String badListing = """
@@ -137,7 +196,7 @@ class ReLoopSecurityAndApiTest {
 
         // 8. Buyer requests 10 units -> 201
         HttpResponse<String> reqRes = send("POST", "/api/material-listings/" + listingId + "/requests",
-                "{\"requestedQty\":10,\"proposedTerms\":\"Pickup Friday\"}", buyToken);
+                "{\"requestedQty\":10,\"proposedTerms\":\"Pickup Friday\",\"fulfillmentMode\":\"LOCAL_COLLECTION\",\"preferredPickupDate\":\"" + java.time.LocalDate.now().plusDays(2) + "\"}", buyToken);
         assertEquals(201, reqRes.statusCode());
         long reqId = objectMapper.readTree(reqRes.body()).get("id").asLong();
 
@@ -185,5 +244,43 @@ class ReLoopSecurityAndApiTest {
         HttpResponse<String> csvRes = send("GET", "/api/reports/circularity/export", null, verToken);
         assertEquals(200, csvRes.statusCode());
         assertTrue(csvRes.body().contains("Exchange ID,Listing Title"));
+
+        // 14. Notification center APIs: unread-count, filtered list, mark read, delete
+        HttpResponse<String> unreadRes = send("GET", "/api/notifications/unread-count", null, buyToken);
+        assertEquals(200, unreadRes.statusCode());
+        assertTrue(objectMapper.readTree(unreadRes.body()).get("unreadCount").asLong() >= 1);
+
+        HttpResponse<String> notifList = send("GET", "/api/notifications", null, buyToken);
+        assertEquals(200, notifList.statusCode());
+        JsonNode notifs = objectMapper.readTree(notifList.body());
+        assertTrue(notifs.size() >= 1);
+        long firstNotifId = notifs.get(0).get("id").asLong();
+        assertTrue(notifs.get(0).has("actionRoute"));
+        assertTrue(notifs.get(0).has("category"));
+
+        assertEquals(200, send("PATCH", "/api/notifications/" + firstNotifId + "/read", null, buyToken).statusCode());
+        // Other org cannot delete buyer's notification -> 403
+        assertEquals(403, send("DELETE", "/api/notifications/" + firstNotifId, null, supToken).statusCode());
+        // Owner can delete -> 200
+        assertEquals(200, send("DELETE", "/api/notifications/" + firstNotifId, null, buyToken).statusCode());
+
+        // 15. Verification status, Verifier SMTP diagnostic endpoint, and paginated Audit History
+        HttpResponse<String> statusPub = send("GET", "/api/auth/verification-status?email=http-buy@test.local", null, null);
+        assertEquals(200, statusPub.statusCode());
+        assertFalse(objectMapper.readTree(statusPub.body()).get("authenticated").asBoolean());
+
+        HttpResponse<String> statusAuth = send("GET", "/api/auth/verification-status", null, buyToken);
+        assertEquals(200, statusAuth.statusCode());
+        assertTrue(objectMapper.readTree(statusAuth.body()).get("emailVerified").asBoolean());
+
+        assertEquals(403, send("POST", "/api/verifier/email/test", "{\"recipientEmail\":\"test@example.com\"}", supToken).statusCode());
+        HttpResponse<String> smtpTestRes = send("POST", "/api/verifier/email/test", "{\"recipientEmail\":\"diag@matloop.test\"}", verToken);
+        assertEquals(200, smtpTestRes.statusCode());
+        assertEquals("NOT_CONFIGURED", objectMapper.readTree(smtpTestRes.body()).get("classification").asText());
+
+        HttpResponse<String> auditRes = send("GET", "/api/verifier/audit-history?page=0&size=10", null, verToken);
+        assertEquals(200, auditRes.statusCode());
+        JsonNode auditLogsNode = objectMapper.readTree(auditRes.body()).get("logs");
+        assertTrue(auditLogsNode.get("totalElements").asLong() >= 1);
     }
 }

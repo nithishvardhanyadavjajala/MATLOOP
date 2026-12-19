@@ -1,6 +1,6 @@
 # MATLOOP — Materials deserve another life.
 
-MATLOOP is a full-stack B2B reusable materials marketplace connecting suppliers (manufacturers, event organizers, facilities) with buyers, repair workshops, and community reuse partners—backed by **React + Vite + BootStrap CSS , **Java 21 + Spring Boot**, **Spring Security JWT**, and **MySQL**.
+MATLOOP is a full-stack B2B reusable materials marketplace connecting businesses with surplus reusable inventory through trusted discovery, structured negotiation, direct material-for-material exchange, delivery tracking with 6-digit OTP verification, and verified circularity reporting—backed by **React + Vite + Tailwind CSS + Framer Motion + Leaflet + i18next**, **Java 21 + Spring Boot**, **Spring Security JWT (Access + Refresh Rotation)**, and **MySQL**.
 
 ---
 
@@ -8,65 +8,55 @@ MATLOOP is a full-stack B2B reusable materials marketplace connecting suppliers 
 
 ```text
 Loopora/
-├── backend/loopora-backend/   # Spring Boot REST API, JPA Entities, JWT Security, Services
-├── frontend/                  # MATLOOP React + Vite + Tailwind + Framer Motion + Recharts
-│   └── src/
-│       ├── assets/            # Material visual artwork generator
-│       ├── components/        # Navbar, Footer, Button, MaterialCard, Marquee, ScrollReveal, PageTransition
-│       ├── layouts/           # PublicLayout, DashboardLayout
-│       ├── pages/             # Home, Marketplace, HowItWorks, Businesses, About, Auth & Dashboards
-│       ├── services/          # Axios API service layer (api, authService, materialService, exchangeService, reportService)
-│       ├── context/           # AuthContext
-│       └── utils/             # Domain constants and formatters
+├── backend/loopora-backend/   # Spring Boot REST API, JPA Entities, Scheduler, Email Outbox, Stripe Test Mode
+├── frontend/                  # MATLOOP React + Vite + Tailwind CSS + OpenStreetMap + i18next (EN/TE/HI)
 ├── database/                  # MySQL schema.sql and seed.sql
-├── postman/                   # Postman collection (happy-path & negative/error cases)
-└── documentation/             # Architecture, ER diagram & judge guide
+├── postman/                   # Postman collection
+├── documentation/             # Architecture & Judge Guide
+├── MATLOOP_IMPLEMENTATION_AUDIT.md
+├── API_ENDPOINT_AUDIT.md
+├── API_INTEGRATION_MATRIX.md
+├── DATABASE_SCHEMA.md
+├── DATABASE_RELATIONSHIPS.md
+├── SCHEDULER_DESIGN.md
+├── EMAIL_NOTIFICATION_DESIGN.md
+├── DELIVERY_OTP_DESIGN.md
+├── STRIPE_TEST_MODE_SETUP.md
+├── FRONTEND_SETUP.md
+├── BACKEND_SETUP.md
+└── TESTING_REPORT.md
 ```
 
 ---
 
-## 1. MySQL Setup
+## 1. Quick Start
 
-Start MySQL and create the `loopora` database and user:
+### MySQL + Environment Setup
+1. Copy `backend/loopora-backend/.env.example` to `backend/loopora-backend/.env` and fill in your local MySQL credentials (`DB_NAME=loopora_db`, `DB_USERNAME`, `DB_PASSWORD`) and `JWT_SECRET`.
+2. Start MySQL:
+   ```bash
+   mysql.server start
+   ```
 
-```bash
-mysql.server start
-mysql -u root -p -e "CREATE DATABASE IF NOT EXISTS loopora CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; CREATE USER IF NOT EXISTS 'reloop_user'@'localhost' IDENTIFIED BY 'ReLoop@2026'; GRANT ALL PRIVILEGES ON loopora.* TO 'reloop_user'@'localhost'; FLUSH PRIVILEGES;"
-```
-
----
-
-## 2. Run the Backend (Spring Boot)
-
+### Run Backend (Spring Boot on port 8080)
 ```bash
 cd backend/loopora-backend
-DB_USERNAME=reloop_user DB_PASSWORD="ReLoop@2026" ./mvnw spring-boot:run
+./mvnw spring-boot:run
 ```
-
-Backend runs on **http://localhost:8080**. On first startup against an empty database, `DataSeeder.java` populates demo accounts, materials, an active negotiation, a scheduled exchange, a verified exchange, and an open flag.
-
-OpenAPI / Swagger documentation:
 - Swagger UI: **http://localhost:8080/swagger-ui.html**
-- OpenAPI YAML Spec: **http://localhost:8080/v3/api-docs**
+- OpenAPI Spec: **http://localhost:8080/v3/api-docs**
+- Run automated backend tests:
+  ```bash
+  cd backend/loopora-backend
+  ./mvnw test
+  ```
 
-Run backend automated tests:
-```bash
-cd backend/loopora-backend
-./mvnw test
-```
-
----
-
-## 3. Run the Frontend (MATLOOP React + Vite)
-
+### Run Frontend (Vite + React on port 5173)
 ```bash
 cd frontend
 npm install
 npm run dev
 ```
-
-Frontend runs on **http://localhost:5173** and proxies `/api` requests to `http://localhost:8080`.
-
 Build production bundle:
 ```bash
 cd frontend
@@ -75,10 +65,12 @@ npm run build
 
 ---
 
-## 4. Seeded Demo Accounts
+## 2. Single-Account Workspaces & Demo Accounts
+
+Every business organization account unlocks both **Buyer** and **Supplier** workspaces (`POST /api/auth/switch-workspace` / sidebar Workspace Switcher). **Network Verifier** accounts remain strictly isolated and cannot be self-registered publicly.
 
 | Role | Email | Password |
 | :--- | :--- | :--- |
-| **Supplier** | `supplier@reloop.market` | `Demo@1234` |
-| **Buyer** | `buyer@reloop.market` | `Demo@1234` |
+| **Supplier / Business** | `supplier@reloop.market` | `Demo@1234` |
+| **Buyer / Business** | `buyer@reloop.market` | `Demo@1234` |
 | **Network Verifier** | `verifier@reloop.market` | `Demo@1234` |

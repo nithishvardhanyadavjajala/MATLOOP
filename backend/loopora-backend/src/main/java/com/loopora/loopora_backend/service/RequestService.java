@@ -6,17 +6,22 @@ import com.loopora.loopora_backend.dto.response.ExchangeRequestResponse;
 import com.loopora.loopora_backend.dto.response.NegotiationResponse;
 import com.loopora.loopora_backend.entity.*;
 import com.loopora.loopora_backend.entity.enums.*;
+import com.loopora.loopora_backend.event.EmailDispatchRequestedEvent;
 import com.loopora.loopora_backend.exception.BusinessValidationException;
 import com.loopora.loopora_backend.exception.ConflictException;
 import com.loopora.loopora_backend.exception.ForbiddenOperationException;
 import com.loopora.loopora_backend.exception.ResourceNotFoundException;
 import com.loopora.loopora_backend.repository.*;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 @Service
 public class RequestService {
@@ -27,6 +32,9 @@ public class RequestService {
     private final BusinessProfileRepository businessProfileRepository;
     private final ExchangeRepository exchangeRepository;
     private final NotificationService notificationService;
+    private final ApplicationEventPublisher eventPublisher;
+    private final OrganizationAccessHelper orgHelper;
+    private final AuditLogService auditLogService;
 
     public RequestService(
             MaterialRequestRepository requestRepository,
@@ -34,43 +42,75 @@ public class RequestService {
             UserRepository userRepository,
             BusinessProfileRepository businessProfileRepository,
             ExchangeRepository exchangeRepository,
-            NotificationService notificationService) {
+            NotificationService notificationService,
+            ApplicationEventPublisher eventPublisher,
+            OrganizationAccessHelper orgHelper,
+            AuditLogService auditLogService) {
         this.requestRepository = requestRepository;
         this.materialRepository = materialRepository;
         this.userRepository = userRepository;
         this.businessProfileRepository = businessProfileRepository;
         this.exchangeRepository = exchangeRepository;
         this.notificationService = notificationService;
+        this.eventPublisher = eventPublisher;
+        this.orgHelper = orgHelper;
+        this.auditLogService = auditLogService;
     }
 
     @Transactional
     public ExchangeRequestResponse createRequest(Long buyerId, Long listingId, CreateExchangeRequestDto dto) {
         User buyer = userRepository.findById(buyerId)
                 .orElseThrow(() -> new ResourceNotFoundException("Buyer not found"));
-        if (buyer.getRole() != UserRole.BUYER) {
-            throw new ForbiddenOperationException("Only buyers can submit material requests");
+        if (buyer.getRole() == UserRole.NETWORK_VERIFIER || !buyer.isCanBuy()) {
+            throw new ForbiddenOperationException("Only business organizations can submit material requests");
         }
 
         Material listing = materialRepository.findById(listingId)
                 .orElseThrow(() -> new ResourceNotFoundException("Material listing not found"));
-        if (listing.getSupplier().getId().equals(buyerId)) {
-            throw new BusinessValidationException("You cannot request your own material listing");
-        }
+        orgHelper.assertVerifiedAndDistinctOrganization(
+                buyer,
+                listing.getSupplier(),
+                "Organizations cannot request or purchase materials listed by their own organization"
+        );
         if (listing.getStatus() != MaterialStatus.ACTIVE && listing.getStatus() != MaterialStatus.PARTIALLY_RESERVED) {
             throw new ConflictException("This material listing is not currently open for requests (status: " + listing.getStatus() + ")");
+        }
+        if (dto.preferredPickupDate() == null) {
+            throw new BusinessValidationException("Preferred pickup date is required");
+        }
+        LocalDate todayUtc = LocalDate.now(ZoneOffset.UTC);
+        if (dto.preferredPickupDate().isBefore(todayUtc)) {
+            throw new BusinessValidationException("Preferred pickup date cannot be in the past");
+        }
+        if (requestRepository.existsByBuyerIdAndListingIdAndStatusIn(
+                buyerId, listingId, List.of(RequestStatus.PENDING, RequestStatus.COUNTERED_BY_SUPPLIER, RequestStatus.COUNTERED_BY_BUYER))) {
+            throw new ConflictException("You already have an active order/request for this product. Please cancel your existing request before placing a new one with a different quantity.");
+        }
+        if (listing.getAvailabilityStart() != null && todayUtc.isBefore(listing.getAvailabilityStart())) {
+            throw new ConflictException("Listing availability window has not opened yet (starts " + listing.getAvailabilityStart() + ")");
+        }
+        if (listing.getAvailabilityEnd() != null && todayUtc.isAfter(listing.getAvailabilityEnd())) {
+            throw new ConflictException("Listing availability window expired on " + listing.getAvailabilityEnd());
         }
         if (dto.requestedQty().compareTo(listing.getAvailableQuantity()) > 0) {
             throw new BusinessValidationException(
                     "Requested quantity (" + dto.requestedQty() + ") exceeds available quantity (" + listing.getAvailableQuantity() + ")");
         }
 
+        BigDecimal effectivePrice = switch (listing.getPricingMode() != null ? listing.getPricingMode() : PricingMode.FREE) {
+            case FIXED -> listing.getUnitPrice() != null ? listing.getUnitPrice() : BigDecimal.ZERO;
+            case FREE -> BigDecimal.ZERO;
+            case NEGOTIABLE -> dto.quotedPrice() != null ? dto.quotedPrice() : listing.getUnitPrice();
+        };
+
         MaterialRequest req = new MaterialRequest();
         req.setListing(listing);
         req.setBuyer(buyer);
         req.setRequestedQty(dto.requestedQty());
-        req.setQuotedPrice(dto.quotedPrice());
+        req.setQuotedPrice(effectivePrice);
         req.setProposedTerms(dto.proposedTerms());
         req.setPreferredPickupDate(dto.preferredPickupDate());
+        req.setFulfillmentMode(dto.fulfillmentMode() != null ? dto.fulfillmentMode() : FulfillmentMode.COURIER_SHIPPING);
         req.setStatus(RequestStatus.PENDING);
 
         RequestNegotiation initial = new RequestNegotiation();
@@ -79,21 +119,73 @@ public class RequestService {
         initial.setSenderRole(buyer.getRole());
         initial.setActionType(NegotiationAction.INITIAL_REQUEST);
         initial.setProposedQty(dto.requestedQty());
-        initial.setProposedPrice(dto.quotedPrice());
+        initial.setProposedPrice(effectivePrice);
         initial.setProposedTerms(dto.proposedTerms());
         initial.setMessage(dto.message() != null && !dto.message().isBlank() ? dto.message() : "Initial quantity request submitted");
         req.getNegotiations().add(initial);
 
         req = requestRepository.save(req);
 
+        String qtyDisplay = dto.requestedQty() + " " + listing.getUnit();
         notificationService.notifyUser(
                 listing.getSupplier(),
                 "New material request received",
-                buyer.getName() + " requested " + dto.requestedQty() + " " + listing.getUnit() + " of " + listing.getTitle(),
-                NotificationType.REQUEST_RECEIVED,
+                buyer.getName() + " requested " + qtyDisplay + " of " + listing.getTitle(),
+                NotificationType.REQUEST,
                 "REQUEST",
-                req.getId()
+                req.getId(),
+                "/requests",
+                "REQ_NEW_SUP_" + req.getId()
         );
+        notificationService.notifyUser(
+                buyer,
+                "Material request submitted",
+                "Your request for " + qtyDisplay + " of \"" + listing.getTitle() + "\" was sent to " + orgHelper.getDisplayOrganizationName(listing.getSupplier()) + ".",
+                NotificationType.REQUEST,
+                "REQUEST",
+                req.getId(),
+                "/requests",
+                "REQ_NEW_BUY_" + req.getId()
+        );
+        eventPublisher.publishEvent(new EmailDispatchRequestedEvent(
+                "BUYER_REQUEST",
+                listing.getSupplier().getEmail(),
+                listing.getSupplier().getName(),
+                listing.getSupplier().getPreferredLanguage(),
+                "REQ_NEW_" + req.getId(),
+                "New Buyer Request: " + listing.getTitle(),
+                "Hello " + listing.getSupplier().getName() + ",\n\n"
+                        + buyer.getName() + " requested " + qtyDisplay
+                        + " of \"" + listing.getTitle() + "\".\nReview and accept, reject, or counter in Requests.",
+                Map.of(
+                        "requestId", String.valueOf(req.getId()),
+                        "materialTitle", listing.getTitle(),
+                        "quantity", qtyDisplay,
+                        "buyerOrg", orgHelper.getDisplayOrganizationName(buyer),
+                        "supplierOrg", orgHelper.getDisplayOrganizationName(listing.getSupplier()),
+                        "status", "PENDING"
+                )
+        ));
+        eventPublisher.publishEvent(new EmailDispatchRequestedEvent(
+                "BUYER_REQUEST",
+                buyer.getEmail(),
+                buyer.getName(),
+                buyer.getPreferredLanguage(),
+                "REQ_NEW_ACK_" + req.getId(),
+                "Request Confirmation: " + listing.getTitle(),
+                "Hello " + buyer.getName() + ",\n\nYour request for " + qtyDisplay
+                        + " of \"" + listing.getTitle() + "\" has been submitted.",
+                Map.of(
+                        "requestId", String.valueOf(req.getId()),
+                        "materialTitle", listing.getTitle(),
+                        "quantity", qtyDisplay,
+                        "buyerOrg", orgHelper.getDisplayOrganizationName(buyer),
+                        "supplierOrg", orgHelper.getDisplayOrganizationName(listing.getSupplier()),
+                        "status", "PENDING"
+                )
+        ));
+        auditLogService.record(buyer, "REQUEST_CREATED", "MATERIAL_REQUEST", req.getId(),
+                "REQ-" + req.getId(), "NONE", "PENDING", dto.message());
 
         return toResponse(req);
     }
@@ -147,6 +239,10 @@ public class RequestService {
                 || listing.getStatus() == MaterialStatus.ARCHIVED) {
             throw new ConflictException("Cannot reserve quantity while listing is " + listing.getStatus());
         }
+        LocalDate todayUtc = LocalDate.now(ZoneOffset.UTC);
+        if (listing.getAvailabilityEnd() != null && todayUtc.isAfter(listing.getAvailabilityEnd())) {
+            throw new ConflictException("Listing availability window expired on " + listing.getAvailabilityEnd());
+        }
 
         BigDecimal agreedQty = req.getRequestedQty();
         if (listing.getAvailableQuantity().compareTo(agreedQty) < 0) {
@@ -164,6 +260,8 @@ public class RequestService {
         }
         materialRepository.save(listing);
 
+        boolean fromCounter = req.getStatus() == RequestStatus.COUNTERED_BY_SUPPLIER
+                || req.getStatus() == RequestStatus.COUNTERED_BY_BUYER;
         req.setAgreedQty(agreedQty);
         req.setStatus(RequestStatus.ACCEPTED);
 
@@ -185,18 +283,46 @@ public class RequestService {
         exchange.setBuyer(req.getBuyer());
         exchange.setAgreedQty(agreedQty);
         exchange.setCollectionLocation(listing.getLocation());
+        exchange.setFulfillmentMode(req.getFulfillmentMode() != null ? req.getFulfillmentMode() : FulfillmentMode.LOCAL_COLLECTION);
         exchange.setStatus(ExchangeStatus.RESERVED);
         exchange = exchangeRepository.save(exchange);
 
-        User otherParty = isSupplier ? req.getBuyer() : listing.getSupplier();
-        notificationService.notifyUser(
-                otherParty,
-                "Exchange quantity reserved",
-                agreedQty + " " + listing.getUnit() + " of " + listing.getTitle() + " is now reserved (Exchange #" + exchange.getId() + ")",
-                NotificationType.EXCHANGE_RESERVED,
-                "EXCHANGE",
-                exchange.getId()
+        String evType = fromCounter ? "COUNTER_ACCEPTED" : "EXCHANGE_ACCEPTED";
+        String qtyDisplay = agreedQty + " " + listing.getUnit();
+        Map<String, String> vars = Map.of(
+                "exchangeId", String.valueOf(exchange.getId()),
+                "requestId", String.valueOf(req.getId()),
+                "materialTitle", listing.getTitle(),
+                "quantity", qtyDisplay,
+                "supplierOrg", orgHelper.getDisplayOrganizationName(listing.getSupplier()),
+                "buyerOrg", orgHelper.getDisplayOrganizationName(req.getBuyer()),
+                "status", "RESERVED"
         );
+        for (User recipient : List.of(req.getBuyer(), listing.getSupplier())) {
+            notificationService.notifyUser(
+                    recipient,
+                    fromCounter ? "Counter-offer accepted & reserved" : "Exchange quantity reserved",
+                    qtyDisplay + " of \"" + listing.getTitle() + "\" is now reserved (Exchange #" + exchange.getId() + ").",
+                    NotificationType.EXCHANGE,
+                    "EXCHANGE",
+                    exchange.getId(),
+                    "/exchanges?exchangeId=" + exchange.getId(),
+                    "EXCH_RES_" + exchange.getId() + "_" + recipient.getId()
+            );
+            eventPublisher.publishEvent(new EmailDispatchRequestedEvent(
+                    evType,
+                    recipient.getEmail(),
+                    recipient.getName(),
+                    recipient.getPreferredLanguage(),
+                    "EXCH_RES_MAIL_" + exchange.getId() + "_" + recipient.getId(),
+                    (fromCounter ? "Counter-Offer Accepted & Reserved" : "Exchange Reserved") + ": Exchange #" + exchange.getId(),
+                    "Hello " + recipient.getName() + ",\n\n"
+                            + qtyDisplay + " of \"" + listing.getTitle() + "\" is now reserved (Exchange #" + exchange.getId() + "). Schedule collection to proceed.",
+                    vars
+            ));
+        }
+        auditLogService.record(actor, "REQUEST_ACCEPTED", "EXCHANGE", exchange.getId(),
+                "EX-" + exchange.getId(), "PENDING", "RESERVED", logEntry.getMessage());
     }
 
     private void processCounter(User actor, MaterialRequest req, boolean isSupplier, boolean isBuyer, RequestActionDto dto) {
@@ -207,6 +333,9 @@ public class RequestService {
             throw new ForbiddenOperationException("Waiting for buyer response to your counter-offer");
         }
 
+        if (req.getListing().getPricingMode() != PricingMode.NEGOTIABLE) {
+            throw new ConflictException("Counter-offer negotiation is only available for Negotiable Price listings");
+        }
         BigDecimal nextQty = dto.proposedQty() != null ? dto.proposedQty() : req.getRequestedQty();
         if (nextQty.compareTo(req.getListing().getAvailableQuantity()) > 0) {
             throw new BusinessValidationException("Proposed quantity exceeds available quantity (" + req.getListing().getAvailableQuantity() + ")");
@@ -241,6 +370,18 @@ public class RequestService {
                 "REQUEST",
                 req.getId()
         );
+        eventPublisher.publishEvent(new EmailDispatchRequestedEvent(
+                "COUNTER_OFFER",
+                otherParty.getEmail(),
+                otherParty.getName(),
+                otherParty.getPreferredLanguage(),
+                "COUNTER_" + req.getId() + "_" + req.getNegotiations().size(),
+                "Counter-Offer Received: " + req.getListing().getTitle(),
+                "Hello " + otherParty.getName() + ",\n\n"
+                        + actor.getName() + " proposed " + nextQty + " " + req.getListing().getUnit()
+                        + " of \"" + req.getListing().getTitle() + "\". Open Requests & Negotiation to respond.",
+                java.util.Map.of("requestId", String.valueOf(req.getId()))
+        ));
     }
 
     private void processReject(User actor, MaterialRequest req, boolean isSupplier, boolean isBuyer, String message) {
@@ -266,10 +407,23 @@ public class RequestService {
                 otherParty,
                 "Exchange request declined",
                 actor.getName() + " declined the request for " + req.getListing().getTitle(),
-                NotificationType.REQUEST_UPDATED,
+                NotificationType.REQUEST,
                 "REQUEST",
-                req.getId()
+                req.getId(),
+                "/requests",
+                "REQ_DECLINED_" + req.getId()
         );
+        eventPublisher.publishEvent(new EmailDispatchRequestedEvent(
+                isSupplier ? "SUPPLIER_REJECTED" : "BUYER_REJECTED",
+                otherParty.getEmail(),
+                otherParty.getName(),
+                otherParty.getPreferredLanguage(),
+                "DECLINED_" + req.getId(),
+                "Request Declined: " + req.getListing().getTitle(),
+                "Hello " + otherParty.getName() + ",\n\n"
+                        + actor.getName() + " declined the request for \"" + req.getListing().getTitle() + "\".",
+                Map.of("requestId", String.valueOf(req.getId()), "materialTitle", req.getListing().getTitle(), "status", "REJECTED")
+        ));
     }
 
     private void processCancel(User actor, MaterialRequest req, boolean isBuyer, String message) {
@@ -286,24 +440,52 @@ public class RequestService {
         entry.setProposedQty(req.getRequestedQty());
         entry.setMessage(message != null && !message.isBlank() ? message : "Request cancelled by buyer");
         req.getNegotiations().add(entry);
+
+        User supplier = req.getListing().getSupplier();
+        notificationService.notifyUser(
+                supplier,
+                "Buyer request cancelled",
+                actor.getName() + " cancelled their request for \"" + req.getListing().getTitle() + "\".",
+                NotificationType.REQUEST,
+                "REQUEST",
+                req.getId(),
+                "/requests",
+                "REQ_CANCELLED_" + req.getId()
+        );
+        eventPublisher.publishEvent(new EmailDispatchRequestedEvent(
+                "REQUEST_CANCELLED",
+                supplier.getEmail(),
+                supplier.getName(),
+                supplier.getPreferredLanguage(),
+                "REQ_CANCEL_EMAIL_" + req.getId(),
+                "Request Cancelled: " + req.getListing().getTitle(),
+                "Hello " + supplier.getName() + ",\n\n"
+                        + actor.getName() + " cancelled request #" + req.getId() + " for \"" + req.getListing().getTitle() + "\".",
+                Map.of("requestId", String.valueOf(req.getId()), "materialTitle", req.getListing().getTitle(), "status", "CANCELLED")
+        ));
     }
 
     @Transactional(readOnly = true)
     public List<ExchangeRequestResponse> getRequestsForUser(Long userId, UserRole role) {
+        if (role == UserRole.NETWORK_VERIFIER) {
+            throw new ForbiddenOperationException("Network verifiers do not access buyer/supplier negotiation requests");
+        }
         List<MaterialRequest> requests = switch (role) {
             case BUYER -> requestRepository.findByBuyerIdOrderByCreatedAtDesc(userId);
             case SUPPLIER -> requestRepository.findByListingSupplierIdOrderByCreatedAtDesc(userId);
-            case NETWORK_VERIFIER -> requestRepository.findAllByOrderByCreatedAtDesc();
+            case NETWORK_VERIFIER -> List.of();
         };
         return requests.stream().map(this::toResponse).toList();
     }
 
     @Transactional(readOnly = true)
     public ExchangeRequestResponse getRequestById(Long userId, UserRole role, Long requestId) {
+        if (role == UserRole.NETWORK_VERIFIER) {
+            throw new ForbiddenOperationException("Network verifiers do not access buyer/supplier negotiation requests");
+        }
         MaterialRequest req = requestRepository.findById(requestId)
                 .orElseThrow(() -> new ResourceNotFoundException("Exchange request not found"));
-        boolean allowed = role == UserRole.NETWORK_VERIFIER
-                || req.getBuyer().getId().equals(userId)
+        boolean allowed = req.getBuyer().getId().equals(userId)
                 || req.getListing().getSupplier().getId().equals(userId);
         if (!allowed) {
             throw new ForbiddenOperationException("You cannot view this exchange request");
@@ -336,6 +518,9 @@ public class RequestService {
                 m.getCategory(),
                 m.getUnit(),
                 m.getAvailableQuantity(),
+                m.getPricingMode() != null ? m.getPricingMode() : PricingMode.FREE,
+                m.getUnitPrice(),
+                m.getCurrency() != null ? m.getCurrency() : "INR",
                 supplier.getId(),
                 supplier.getName(),
                 supplierOrg,
@@ -347,6 +532,7 @@ public class RequestService {
                 req.getQuotedPrice(),
                 req.getProposedTerms(),
                 req.getPreferredPickupDate(),
+                req.getFulfillmentMode(),
                 req.getStatus(),
                 exchangeId,
                 history,

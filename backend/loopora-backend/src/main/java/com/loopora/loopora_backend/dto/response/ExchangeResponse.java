@@ -1,9 +1,13 @@
 package com.loopora.loopora_backend.dto.response;
 
+import com.loopora.loopora_backend.entity.enums.DeliveryTrackingStatus;
 import com.loopora.loopora_backend.entity.enums.ExchangeStatus;
+import com.loopora.loopora_backend.entity.enums.FulfillmentMode;
 import com.loopora.loopora_backend.entity.enums.MaterialCategory;
+import com.loopora.loopora_backend.entity.enums.PricingMode;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -14,6 +18,12 @@ public record ExchangeResponse(
         String listingTitle,
         MaterialCategory listingCategory,
         String unit,
+        String dimensions,
+        PricingMode pricingMode,
+        BigDecimal unitPrice,
+        String currency,
+        BigDecimal quotedPrice,
+        LocalDate preferredPickupDate,
         Long supplierId,
         String supplierName,
         String supplierOrganization,
@@ -32,6 +42,13 @@ public record ExchangeResponse(
         LocalDateTime buyerConfirmedAt,
         BigDecimal verifiedQty,
         ExchangeStatus status,
+        DeliveryTrackingStatus trackingStatus,
+        FulfillmentMode fulfillmentMode,
+        String carrierName,
+        String trackingReference,
+        Instant trackingUpdatedAt,
+        boolean otpVerified,
+        Instant otpVerifiedAt,
         LocalDateTime completedAt,
         HandoverProofResponse handoverProof,
         List<ExchangeVerificationResponse> verifications,

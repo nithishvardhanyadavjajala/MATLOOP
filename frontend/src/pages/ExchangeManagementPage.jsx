@@ -1,15 +1,31 @@
 import React, { useEffect, useState } from 'react';
-import { CalendarClock, CheckCircle2, AlertTriangle, ShieldCheck, Upload, X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import {
+  CalendarClock,
+  CheckCircle2,
+  AlertTriangle,
+  ShieldCheck,
+  Upload,
+  X,
+  Truck,
+  KeyRound,
+  CreditCard,
+} from 'lucide-react';
 import DashboardLayout from '../layouts/DashboardLayout';
 import StatusBadge from '../components/StatusBadge';
 import Button from '../components/Button';
+import TrackingTimeline from '../components/TrackingTimeline';
+import { TableSkeleton } from '../components/SkeletonLoader';
 import { exchangeService } from '../services/exchangeService';
-import { getErrorMessage } from '../services/api';
+import api, { getErrorMessage } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { formatDateTime } from '../utils/constants';
 
 export default function ExchangeManagementPage() {
+  const { t } = useTranslation();
   const { user } = useAuth();
+  const inputClass =
+    'w-full rounded-lg border border-[#E2E3DC] dark:border-[#2D3932] bg-white dark:bg-[#151D1A] text-[#171B19] dark:text-[#F2F4EF] px-3 py-2 text-sm outline-none focus:border-[#234E4B] dark:focus:border-[#4D9185]';
   const [exchanges, setExchanges] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -28,6 +44,24 @@ export default function ExchangeManagementPage() {
   const [disputeTarget, setDisputeTarget] = useState(null);
   const [disputeForm, setDisputeForm] = useState({ reason: '', notes: '' });
 
+  const [cancelTarget, setCancelTarget] = useState(null);
+  const [cancelReason, setCancelReason] = useState('');
+
+  // Delivery Tracking + OTP Modal State
+  const [trackingTarget, setTrackingTarget] = useState(null);
+  const [trackingData, setTrackingData] = useState(null);
+  const [trackForm, setTrackForm] = useState({
+    status: 'SHIPPED',
+    fulfillmentMode: 'LOCAL_COLLECTION',
+    carrierName: '',
+    trackingReference: '',
+    locationNote: '',
+    notes: '',
+  });
+  const [otpInput, setOtpInput] = useState('');
+  const [paymentConfig, setPaymentConfig] = useState({ stripeEnabled: false, webhookConfigured: false });
+  const [paymentStatusMsg, setPaymentStatusMsg] = useState('');
+
   const loadExchanges = () => {
     setLoading(true);
     exchangeService
@@ -39,7 +73,90 @@ export default function ExchangeManagementPage() {
 
   useEffect(() => {
     loadExchanges();
-  }, []);
+    exchangeService
+      .getPaymentConfig()
+      .then((cfg) => setPaymentConfig(cfg || {}))
+      .catch(() => {});
+  }, [user?.role]);
+
+  const allowedNextTrackingStatuses = (current, mode = 'LOCAL_COLLECTION') => {
+    const opts = [];
+    switch (current) {
+      case 'ACCEPTED':
+      case 'RESCHEDULED':
+        opts.push('SHIPPED');
+        if (mode === 'LOCAL_COLLECTION') {
+          opts.push('OUT_FOR_DELIVERY', 'HANDOVER_PENDING');
+        }
+        break;
+      case 'SHIPPED':
+        opts.push('OUT_FOR_DELIVERY', 'HANDOVER_PENDING', 'DELIVERY_FAILED');
+        break;
+      case 'OUT_FOR_DELIVERY':
+        opts.push('HANDOVER_PENDING', 'DELIVERY_FAILED');
+        break;
+      case 'HANDOVER_PENDING':
+        opts.push('HANDOVER_SUCCESSFUL', 'DELIVERY_FAILED');
+        break;
+      case 'DELIVERY_FAILED':
+        opts.push('OUT_FOR_DELIVERY', 'HANDOVER_PENDING');
+        break;
+      default:
+        return [];
+    }
+    opts.push('RESCHEDULED', 'DISPUTED', 'CANCELLED');
+    return opts;
+  };
+
+  const nextTrackingStatusFor = (current, mode = 'LOCAL_COLLECTION') => {
+    const opts = allowedNextTrackingStatuses(current, mode);
+    return opts[0] || '';
+  };
+
+  const openTrackingModal = async (ex) => {
+    setError('');
+    setOtpInput('');
+    setTrackingTarget(ex);
+    try {
+      const summary = await exchangeService.getTracking(ex.id);
+      setTrackingData(summary);
+      setTrackForm((prev) => ({
+        ...prev,
+        status: nextTrackingStatusFor(summary.currentStatus, 'COURIER_SHIPPING'),
+        fulfillmentMode: 'COURIER_SHIPPING',
+        carrierName: summary.carrierName || '',
+        trackingReference: summary.trackingReference || '',
+      }));
+    } catch (err) {
+      setError(getErrorMessage(err));
+    }
+  };
+
+  const handleOpenProof = async (proofUrl) => {
+    try {
+      const cleanPath = proofUrl.startsWith('/api') ? proofUrl.slice(4) : proofUrl;
+      const res = await api.get(cleanPath, { responseType: 'blob' });
+      const blobUrl = window.URL.createObjectURL(res.data);
+      window.open(blobUrl, '_blank', 'noopener,noreferrer');
+    } catch (err) {
+      setError(getErrorMessage(err));
+    }
+  };
+
+  const handleInitiateTestPayment = async (exId) => {
+    setError('');
+    setPaymentStatusMsg('');
+    try {
+      const intent = await exchangeService.createPaymentIntent(exId);
+      setPaymentStatusMsg(
+        `Test-mode PaymentIntent ${intent.paymentIntentId} created (${intent.currency} ${intent.amount}). Webhook signature validation: ${
+          paymentConfig.webhookConfigured ? 'Active' : 'Pending STRIPE_WEBHOOK_SECRET setup'
+        }.`
+      );
+    } catch (err) {
+      setError(getErrorMessage(err));
+    }
+  };
 
   const handleScheduleSubmit = async (e) => {
     e.preventDefault();
@@ -104,6 +221,22 @@ export default function ExchangeManagementPage() {
     }
   };
 
+  const handleCancelSubmit = async (e) => {
+    e.preventDefault();
+    if (!cancelTarget) return;
+    setError('');
+    setFeedback('');
+    try {
+      await exchangeService.cancelExchange(cancelTarget.id, cancelReason);
+      setFeedback(t('exchangesPage.cancelSuccess'));
+      setCancelTarget(null);
+      setCancelReason('');
+      loadExchanges();
+    } catch (err) {
+      setError(getErrorMessage(err));
+    }
+  };
+
   const handleVerifySubmit = async (e) => {
     e.preventDefault();
     setError('');
@@ -124,87 +257,148 @@ export default function ExchangeManagementPage() {
 
   return (
     <DashboardLayout
-      title="Exchange Management & Handover"
-      subtitle="Schedule collection slots, confirm two-party handover, and verify completed exchanges"
+      title={t('exchangesPage.title')}
+      subtitle={t('exchangesPage.subtitle')}
     >
       {error && (
-        <div className="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>
+        <div className="mb-5 rounded-xl border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 px-4 py-3 text-sm text-red-700 dark:text-red-300">{error}</div>
       )}
       {feedback && (
-        <div className="mb-5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+        <div className="mb-5 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 px-4 py-3 text-sm text-emerald-900 dark:text-emerald-200">
           {feedback}
+        </div>
+      )}
+      {paymentStatusMsg && (
+        <div className="mb-5 rounded-xl border border-[#234E4B]/25 bg-white dark:bg-[#1B2520] px-4 py-3 text-xs text-[#171B19] dark:text-[#F2F4EF]">
+          {paymentStatusMsg}
         </div>
       )}
 
       {loading ? (
-        <div className="rounded-xl border border-[#E2E4DE] bg-white p-12 text-center text-sm text-[#5B635E]">
-          Loading exchanges...
-        </div>
+        <TableSkeleton rows={4} />
       ) : exchanges.length === 0 ? (
-        <div className="rounded-xl border border-[#E2E4DE] bg-white p-12 text-center text-sm text-[#5B635E]">
-          No reserved or completed exchanges yet. Accept a material request to create an exchange.
+        <div className="rounded-xl border border-[#E2E3DC] dark:border-[#2D3932] bg-white dark:bg-[#1B2520] p-12 text-center space-y-2">
+          <p className="text-sm font-semibold">{t('exchangesPage.emptyTitle')}</p>
+          <p className="text-xs text-[#737B76] dark:text-[#A8B2AA]">{t('exchangesPage.emptyDesc')}</p>
         </div>
       ) : (
         <div className="space-y-4">
           {exchanges.map((ex) => {
+            const isSupplierActor = user?.id === ex.supplierId;
+            const isBuyerActor = user?.id === ex.buyerId;
+            const isParticipant = isSupplierActor || isBuyerActor;
+            const isDeliveryTracked = ex.fulfillmentMode === 'COURIER_SHIPPING';
             const canSchedule =
-              (user?.role === 'BUYER' || user?.role === 'SUPPLIER') &&
+              isParticipant &&
               (ex.status === 'RESERVED' || ex.status === 'SCHEDULED');
             const alreadyConfirmedByMe =
-              (user?.id === ex.supplierId && ex.supplierConfirmed) ||
-              (user?.id === ex.buyerId && ex.buyerConfirmed);
+              (isSupplierActor && ex.supplierConfirmed) ||
+              (isBuyerActor && ex.buyerConfirmed);
             const canConfirmHandover =
-              (user?.role === 'BUYER' || user?.role === 'SUPPLIER') &&
+              isParticipant &&
               !alreadyConfirmedByMe &&
               ['RESERVED', 'SCHEDULED', 'SUPPLIER_HANDED_OVER', 'BUYER_COLLECTED'].includes(ex.status);
+            const canCancelDelivery =
+              isParticipant &&
+              !['COMPLETED', 'VERIFIED', 'CANCELLED'].includes(ex.status);
+            const buyerReceived =
+              ex.buyerConfirmed ||
+              ex.supplierConfirmed ||
+              ['COMPLETED', 'SUPPLIER_HANDED_OVER', 'BUYER_COLLECTED'].includes(ex.status) ||
+              ex.trackingStatus === 'HANDOVER_SUCCESSFUL';
+            const canBuyerDispute =
+              isBuyerActor &&
+              buyerReceived &&
+              !['VERIFIED', 'CANCELLED', 'DISPUTED'].includes(ex.status);
             const canVerify =
               user?.role === 'NETWORK_VERIFIER' && (ex.status === 'COMPLETED' || ex.status === 'DISPUTED');
 
             return (
-              <div key={ex.id} className="rounded-2xl border border-[#E2E4DE] bg-white p-6 space-y-4">
+              <div key={ex.id} className="rounded-2xl border border-[#E2E3DC] dark:border-[#2D3932] bg-white dark:bg-[#1B2520] p-6 space-y-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <span className="font-mono-spec text-[11px] text-[#5B635E]">
+                    <span className="font-mono-spec text-[11px] text-[#737B76] dark:text-[#A8B2AA]">
                       EXCHANGE #{ex.id} · REQUEST #{ex.requestId}
                     </span>
-                    <h3 className="font-display text-lg font-bold text-[#111413] mt-0.5">{ex.listingTitle}</h3>
-                    <div className="text-xs text-[#5B635E] mt-0.5">
-                      Supplier: <strong className="text-[#111413]">{ex.supplierOrganization}</strong> → Buyer:{' '}
-                      <strong className="text-[#111413]">{ex.buyerOrganization}</strong>
+                    <h3 className="font-display text-lg font-bold text-[#171B19] dark:text-[#F2F4EF] mt-0.5">{ex.listingTitle}</h3>
+                    <div className="text-xs text-[#737B76] dark:text-[#A8B2AA] mt-0.5">
+                      {t('requestsPage.supplierLabel')} <strong className="text-[#171B19] dark:text-[#F2F4EF]">{ex.supplierOrganization}</strong> → {t('requestsPage.buyerLabel')}{' '}
+                      <strong className="text-[#171B19] dark:text-[#F2F4EF]">{ex.buyerOrganization}</strong>
                     </div>
                   </div>
                   <StatusBadge status={ex.status} />
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 rounded-xl bg-[#F7F7F4] border border-[#E2E4DE] p-4 text-xs">
+                <div className="grid grid-cols-2 sm:grid-cols-6 gap-3 rounded-xl bg-[#F5F2EC] dark:bg-[#151D1A] border border-[#E2E3DC] dark:border-[#2D3932] p-4 text-xs">
                   <div>
-                    <span className="text-[#5B635E] block">Agreed Qty</span>
-                    <strong className="font-mono-spec text-[#111413] mt-0.5 block">
+                    <span className="text-[#737B76] dark:text-[#A8B2AA] block">Fulfillment &amp; Pricing</span>
+                    <strong className="text-[#171B19] dark:text-[#F2F4EF] mt-0.5 block">
+                      {isDeliveryTracked ? 'Carrier Shipping' : 'Buyer Pickup at Supplier'}
+                    </strong>
+                    <span className="text-[11px] font-mono-spec text-[#234E4B] dark:text-[#B5F36A]">
+                      {ex.pricingMode === 'FREE'
+                        ? 'Free Reusable'
+                        : `${ex.currency || 'INR'} ${ex.quotedPrice ?? ex.unitPrice ?? 0} / ${ex.unit}`}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[#737B76] dark:text-[#A8B2AA] block">Order Quantity &amp; Specs</span>
+                    <strong className="font-mono-spec text-[#171B19] dark:text-[#F2F4EF] mt-0.5 block">
                       {ex.agreedQty} {ex.unit}
                     </strong>
+                    <span className="text-[11px] text-[#737B76] dark:text-[#A8B2AA]">
+                      {ex.dimensions || 'Standard lot'}
+                    </span>
                   </div>
                   <div>
-                    <span className="text-[#5B635E] block">Scheduled Pickup</span>
-                    <strong className="text-[#111413] mt-0.5 block">{formatDateTime(ex.pickupSlot)}</strong>
-                    <span className="text-[11px] text-[#5B635E]">{ex.collectionLocation || '—'}</span>
-                  </div>
-                  <div>
-                    <span className="text-[#5B635E] block">Supplier Handover</span>
-                    <strong className="font-mono-spec text-[#111413] mt-0.5 block">
-                      {ex.supplierConfirmed ? `${ex.supplierConfirmedQty} ${ex.unit}` : 'Pending'}
+                    <span className="text-[#737B76] dark:text-[#A8B2AA] block">Schedule &amp; Location</span>
+                    <strong className="text-[#171B19] dark:text-[#F2F4EF] mt-0.5 block">
+                      {ex.pickupSlot ? formatDateTime(ex.pickupSlot) : (ex.preferredPickupDate || 'Awaiting Slot')}
                     </strong>
+                    <span className="text-[11px] text-[#737B76] dark:text-[#A8B2AA]">{ex.collectionLocation || 'Supplier Dock'}</span>
                   </div>
                   <div>
-                    <span className="text-[#5B635E] block">Buyer Collection</span>
-                    <strong className="font-mono-spec text-[#111413] mt-0.5 block">
-                      {ex.buyerConfirmed ? `${ex.buyerConfirmedQty} ${ex.unit}` : 'Pending'}
+                    <span className="text-[#737B76] dark:text-[#A8B2AA] block">Supplier Dispatch</span>
+                    <strong className="font-mono-spec text-[#171B19] dark:text-[#F2F4EF] mt-0.5 block">
+                      {ex.supplierConfirmed ? `Dispatched ${ex.supplierConfirmedQty} ${ex.unit}` : 'Awaiting Dispatch'}
                     </strong>
+                    <span className="text-[11px] text-[#737B76] dark:text-[#A8B2AA]">
+                      {ex.supplierConfirmedAt ? formatDateTime(ex.supplierConfirmedAt) : 'Supplier confirmation pending'}
+                    </span>
                   </div>
                   <div>
-                    <span className="text-[#5B635E] block">Verified Qty</span>
-                    <strong className="font-mono-spec text-[#16A34A] mt-0.5 block">
-                      {ex.verifiedQty != null ? `${ex.verifiedQty} ${ex.unit}` : 'Pending'}
+                    <span className="text-[#737B76] dark:text-[#A8B2AA] block">Buyer Receipt</span>
+                    <strong className="font-mono-spec text-[#171B19] dark:text-[#F2F4EF] mt-0.5 block">
+                      {ex.buyerConfirmed ? `Received ${ex.buyerConfirmedQty} ${ex.unit}` : 'Awaiting Receipt'}
                     </strong>
+                    <span className="text-[11px] text-[#737B76] dark:text-[#A8B2AA]">
+                      {ex.buyerConfirmedAt ? formatDateTime(ex.buyerConfirmedAt) : 'Buyer confirmation pending'}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[#737B76] dark:text-[#A8B2AA] block">
+                      {isDeliveryTracked ? 'Tracking & Verification' : 'Network Verification'}
+                    </span>
+                    {isDeliveryTracked ? (
+                      <>
+                        <strong className="font-mono-spec text-[#234E4B] dark:text-[#B5F36A] mt-0.5 block">
+                          {t(`statuses.${ex.trackingStatus || 'ACCEPTED'}`, { defaultValue: ex.trackingStatus || 'ACCEPTED' })}
+                        </strong>
+                        <span className="text-[11px] text-[#737B76] dark:text-[#A8B2AA]">
+                          {ex.otpVerified ? 'OTP Verified' : '10-min OTP Required'}
+                          {ex.carrierName ? ` · ${ex.carrierName}` : ''}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <strong className="font-mono-spec text-[#234E4B] dark:text-[#B5F36A] mt-0.5 block">
+                          {ex.verifiedQty != null ? `Verified ${ex.verifiedQty} ${ex.unit}` : 'Awaiting Verifier'}
+                        </strong>
+                        <span className="text-[11px] text-[#737B76] dark:text-[#A8B2AA]">
+                          {ex.completedAt ? 'Handover Complete' : 'In Progress'}
+                        </span>
+                      </>
+                    )}
                   </div>
                 </div>
 
@@ -218,21 +412,17 @@ export default function ExchangeManagementPage() {
                   </div>
                 )}
 
-                {ex.handoverProof?.proofUrl && (
-                  <div className="text-xs">
-                    <strong>Handover Proof:</strong>{' '}
-                    <a
-                      href={ex.handoverProof.proofUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-[#16A34A] underline"
-                    >
-                      View Attached Receipt
-                    </a>
-                  </div>
-                )}
-
                 <div className="flex flex-wrap gap-2">
+                  {isDeliveryTracked && (
+                    <Button variant="outline" size="sm" onClick={() => openTrackingModal(ex)}>
+                      <Truck size={14} /> {isSupplierActor ? t('exchangesPage.trackingBtn') : 'View Tracking & OTP'}
+                    </Button>
+                  )}
+                  {user?.role === 'BUYER' && paymentConfig?.stripeEnabled && !['CANCELLED', 'VERIFIED'].includes(ex.status) && (
+                    <Button variant="outline" size="sm" onClick={() => handleInitiateTestPayment(ex.id)}>
+                      <CreditCard size={14} /> {t('exchangesPage.payBtn')}
+                    </Button>
+                  )}
                   {canSchedule && (
                     <Button
                       variant="outline"
@@ -246,7 +436,7 @@ export default function ExchangeManagementPage() {
                         });
                       }}
                     >
-                      <CalendarClock size={14} /> {ex.pickupSlot ? 'Reschedule Pickup' : 'Schedule Collection'}
+                      <CalendarClock size={14} /> {t('exchangesPage.scheduleBtn')}
                     </Button>
                   )}
 
@@ -260,21 +450,33 @@ export default function ExchangeManagementPage() {
                       }}
                     >
                       <CheckCircle2 size={14} />
-                      {user?.role === 'SUPPLIER' ? 'Confirm Handover' : 'Confirm Collection'}
+                      {isSupplierActor ? t('exchangesPage.supplierHandoverBtn') : t('exchangesPage.buyerConfirmBtn')}
                     </Button>
                   )}
 
-                  {(user?.role === 'SUPPLIER' || user?.role === 'BUYER') &&
-                    !['VERIFIED', 'CANCELLED', 'DISPUTED'].includes(ex.status) && (
+                  {canCancelDelivery && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setCancelTarget(ex);
+                        setCancelReason('');
+                      }}
+                    >
+                      <X size={14} /> {t('exchangesPage.cancelBtn')}
+                    </Button>
+                  )}
+
+                  {canBuyerDispute && (
                       <Button
                         variant="danger"
                         size="sm"
                         onClick={() => {
                           setDisputeTarget(ex);
-                          setDisputeForm({ reason: 'Damaged or mismatched material quantity', notes: '' });
+                          setDisputeForm({ reason: 'Product quality or quantity feedback', notes: '' });
                         }}
                       >
-                        <AlertTriangle size={14} /> Report Dispute
+                        <AlertTriangle size={14} /> {t('exchangesPage.disputeBtn')}
                       </Button>
                     )}
 
@@ -291,7 +493,7 @@ export default function ExchangeManagementPage() {
                         });
                       }}
                     >
-                      <ShieldCheck size={14} /> Verify / Resolve
+                      <ShieldCheck size={14} /> {t('verifier.verifyExchange')}
                     </Button>
                   )}
                 </div>
@@ -303,39 +505,39 @@ export default function ExchangeManagementPage() {
 
       {/* Schedule Modal */}
       {scheduleTarget && (
-        <Modal title={`Schedule Collection — Exchange #${scheduleTarget.id}`} onClose={() => setScheduleTarget(null)}>
+        <Modal title={`${t('exchangesPage.scheduleModalTitle')} — #${scheduleTarget.id}`} onClose={() => setScheduleTarget(null)}>
           <form onSubmit={handleScheduleSubmit} className="space-y-3.5">
             <div>
-              <label className="block text-xs font-semibold mb-1">Pickup Date &amp; Time *</label>
+              <label className="block text-xs font-semibold mb-1">{t('exchangesPage.pickupDateTime')}</label>
               <input
                 type="datetime-local"
                 value={scheduleForm.pickupSlot}
                 onChange={(e) => setScheduleForm({ ...scheduleForm, pickupSlot: e.target.value })}
                 required
-                className="w-full rounded-lg border border-[#D4D7D1] px-3 py-2 text-sm"
+                className={inputClass}
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold mb-1">Collection Location *</label>
+              <label className="block text-xs font-semibold mb-1">{t('exchangesPage.pickupLocation')}</label>
               <input
                 value={scheduleForm.collectionLocation}
                 onChange={(e) => setScheduleForm({ ...scheduleForm, collectionLocation: e.target.value })}
                 required
-                className="w-full rounded-lg border border-[#D4D7D1] px-3 py-2 text-sm"
+                className={inputClass}
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold mb-1">Gate / Dock Instructions</label>
+              <label className="block text-xs font-semibold mb-1">{t('common.notes')}</label>
               <textarea
                 rows={2}
                 value={scheduleForm.scheduleNotes}
                 onChange={(e) => setScheduleForm({ ...scheduleForm, scheduleNotes: e.target.value })}
-                className="w-full rounded-lg border border-[#D4D7D1] px-3 py-2 text-sm"
+                className={inputClass}
               />
             </div>
             <div className="flex justify-end gap-2 pt-2">
-              <Button variant="outline" size="sm" onClick={() => setScheduleTarget(null)}>Cancel</Button>
-              <Button type="submit" variant="dark" size="sm">Save Schedule</Button>
+              <Button variant="outline" size="sm" onClick={() => setScheduleTarget(null)}>{t('common.cancel')}</Button>
+              <Button type="submit" variant="dark" size="sm">{t('exchangesPage.scheduleSubmit')}</Button>
             </div>
           </form>
         </Modal>
@@ -343,14 +545,14 @@ export default function ExchangeManagementPage() {
 
       {/* Handover Modal */}
       {handoverTarget && (
-        <Modal title={`Confirm Handover — Exchange #${handoverTarget.id}`} onClose={() => setHandoverTarget(null)}>
+        <Modal title={`${t('exchangesPage.handoverModalTitle')} — #${handoverTarget.id}`} onClose={() => setHandoverTarget(null)}>
           <form onSubmit={handleHandoverSubmit} className="space-y-3.5">
-            <div className="rounded-lg border border-sky-200 bg-sky-50 px-3 py-2.5 text-xs text-sky-900">
-              Agreed quantity: <strong>{handoverTarget.agreedQty} {handoverTarget.unit}</strong>. If supplier and buyer enter different quantities, the exchange escalates to DISPUTED for verifier audit.
+            <div className="rounded-lg border border-sky-200 dark:border-sky-800 bg-sky-50 dark:bg-sky-950/40 px-3 py-2.5 text-xs text-sky-900 dark:text-sky-200">
+              {t('exchangesPage.reservedQty')} <strong>{handoverTarget.agreedQty} {handoverTarget.unit}</strong>
             </div>
             <div>
               <label className="block text-xs font-semibold mb-1">
-                Actual Handed Over / Collected Qty ({handoverTarget.unit}) *
+                {t('exchangesPage.actualQty')} ({handoverTarget.unit})
               </label>
               <input
                 type="number"
@@ -359,34 +561,34 @@ export default function ExchangeManagementPage() {
                 value={handoverForm.confirmedQty}
                 onChange={(e) => setHandoverForm({ ...handoverForm, confirmedQty: e.target.value })}
                 required
-                className="w-full rounded-lg border border-[#D4D7D1] px-3 py-2 text-sm"
+                className={inputClass}
               />
             </div>
             <div>
               <label className="flex items-center gap-1.5 text-xs font-semibold mb-1">
-                <Upload size={13} /> Delivery Note / Photo Proof (optional)
+                <Upload size={13} /> {t('exchangesPage.proofUpload')}
               </label>
               <input
                 type="file"
                 accept="image/*,application/pdf"
                 onChange={(e) => handleProofUpload(handoverTarget.id, e.target.files?.[0])}
-                className="w-full rounded-lg border border-[#D4D7D1] px-3 py-2 text-xs"
+                className="w-full rounded-lg border border-[#E2E3DC] dark:border-[#2D3932] bg-white dark:bg-[#151D1A] px-3 py-2 text-xs"
               />
-              {proofUploading && <span className="text-xs text-[#5B635E]">Uploading proof...</span>}
-              {handoverForm.proofUrl && <span className="text-xs text-[#16A34A]">Uploaded: {handoverForm.proofUrl}</span>}
+              {proofUploading && <span className="text-xs text-[#737B76] dark:text-[#A8B2AA]">{t('common.loading')}</span>}
+              {handoverForm.proofUrl && <span className="text-xs text-[#234E4B] dark:text-[#B5F36A]">{handoverForm.proofUrl}</span>}
             </div>
             <div>
-              <label className="block text-xs font-semibold mb-1">Handover Notes</label>
+              <label className="block text-xs font-semibold mb-1">{t('exchangesPage.notesOptional')}</label>
               <textarea
                 rows={2}
                 value={handoverForm.notes}
                 onChange={(e) => setHandoverForm({ ...handoverForm, notes: e.target.value })}
-                className="w-full rounded-lg border border-[#D4D7D1] px-3 py-2 text-sm"
+                className={inputClass}
               />
             </div>
             <div className="flex justify-end gap-2 pt-2">
-              <Button variant="outline" size="sm" onClick={() => setHandoverTarget(null)}>Cancel</Button>
-              <Button type="submit" variant="dark" size="sm" disabled={proofUploading}>Confirm Quantity</Button>
+              <Button variant="outline" size="sm" onClick={() => setHandoverTarget(null)}>{t('common.cancel')}</Button>
+              <Button type="submit" variant="dark" size="sm" disabled={proofUploading}>{t('common.submit')}</Button>
             </div>
           </form>
         </Modal>
@@ -394,29 +596,52 @@ export default function ExchangeManagementPage() {
 
       {/* Dispute Modal */}
       {disputeTarget && (
-        <Modal title={`Report Dispute — Exchange #${disputeTarget.id}`} onClose={() => setDisputeTarget(null)}>
+        <Modal title={`${t('exchangesPage.disputeModalTitle')} — #${disputeTarget.id}`} onClose={() => setDisputeTarget(null)}>
           <form onSubmit={handleDisputeSubmit} className="space-y-3.5">
             <div>
-              <label className="block text-xs font-semibold mb-1">Dispute Reason *</label>
+              <label className="block text-xs font-semibold mb-1">{t('exchangesPage.disputeReason')}</label>
               <input
                 required
                 value={disputeForm.reason}
                 onChange={(e) => setDisputeForm({ ...disputeForm, reason: e.target.value })}
-                className="w-full rounded-lg border border-[#D4D7D1] px-3 py-2 text-sm"
+                className={inputClass}
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold mb-1">Details</label>
+              <label className="block text-xs font-semibold mb-1">{t('common.notes')}</label>
               <textarea
                 rows={2}
                 value={disputeForm.notes}
                 onChange={(e) => setDisputeForm({ ...disputeForm, notes: e.target.value })}
-                className="w-full rounded-lg border border-[#D4D7D1] px-3 py-2 text-sm"
+                className={inputClass}
               />
             </div>
             <div className="flex justify-end gap-2 pt-2">
-              <Button variant="outline" size="sm" onClick={() => setDisputeTarget(null)}>Cancel</Button>
-              <Button type="submit" variant="danger" size="sm">Submit Dispute</Button>
+              <Button variant="outline" size="sm" onClick={() => setDisputeTarget(null)}>{t('common.cancel')}</Button>
+              <Button type="submit" variant="danger" size="sm">{t('exchangesPage.disputeBtn')}</Button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* Cancel Delivery Modal */}
+      {cancelTarget && (
+        <Modal title={`${t('exchangesPage.cancelModalTitle')} — #${cancelTarget.id}`} onClose={() => setCancelTarget(null)}>
+          <form onSubmit={handleCancelSubmit} className="space-y-3.5">
+            <div>
+              <label className="block text-xs font-semibold mb-1">{t('exchangesPage.cancelReason')}</label>
+              <textarea
+                rows={3}
+                required
+                value={cancelReason}
+                onChange={(e) => setCancelReason(e.target.value)}
+                placeholder="e.g., Secured a better circular reuse option or logistics changed"
+                className={inputClass}
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button variant="outline" size="sm" onClick={() => setCancelTarget(null)}>{t('common.cancel')}</Button>
+              <Button type="submit" variant="danger" size="sm">{t('exchangesPage.cancelSubmit')}</Button>
             </div>
           </form>
         </Modal>
@@ -424,22 +649,22 @@ export default function ExchangeManagementPage() {
 
       {/* Verifier Modal */}
       {verifyTarget && (
-        <Modal title={`Verify Exchange #${verifyTarget.id}`} onClose={() => setVerifyTarget(null)}>
+        <Modal title={`${t('verifier.verifyExchange')} #${verifyTarget.id}`} onClose={() => setVerifyTarget(null)}>
           <form onSubmit={handleVerifySubmit} className="space-y-3.5">
             <div>
-              <label className="block text-xs font-semibold mb-1">Verification Decision *</label>
+              <label className="block text-xs font-semibold mb-1">{t('common.actions')} *</label>
               <select
                 value={verifyForm.decision}
                 onChange={(e) => setVerifyForm({ ...verifyForm, decision: e.target.value })}
-                className="w-full rounded-lg border border-[#D4D7D1] px-3 py-2 text-sm bg-white"
+                className={inputClass}
               >
-                <option value="VERIFIED">Verify Completed Exchange</option>
-                <option value="DISPUTE_RESOLVED">Resolve Dispute &amp; Verify</option>
-                <option value="REJECTED">Reject Exchange &amp; Release Stock</option>
+                <option value="VERIFIED">{t('verifier.verifyExchange')}</option>
+                <option value="DISPUTE_RESOLVED">{t('verifier.resolveDispute')}</option>
+                <option value="REJECTED">{t('verifier.rejectExchange')}</option>
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold mb-1">Verified Quantity ({verifyTarget.unit}) *</label>
+              <label className="block text-xs font-semibold mb-1">{t('reports.verifiedQty')} ({verifyTarget.unit}) *</label>
               <input
                 type="number"
                 step="0.01"
@@ -447,38 +672,217 @@ export default function ExchangeManagementPage() {
                 value={verifyForm.verifiedQty}
                 onChange={(e) => setVerifyForm({ ...verifyForm, verifiedQty: e.target.value })}
                 required
-                className="w-full rounded-lg border border-[#D4D7D1] px-3 py-2 text-sm"
+                className={inputClass}
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold mb-1">Verification Notes *</label>
+              <label className="block text-xs font-semibold mb-1">{t('common.notes')} *</label>
               <textarea
                 rows={3}
                 required
                 value={verifyForm.notes}
                 onChange={(e) => setVerifyForm({ ...verifyForm, notes: e.target.value })}
-                placeholder="Document evidence checked (weighbridge ticket, signed manifest, etc.)"
-                className="w-full rounded-lg border border-[#D4D7D1] px-3 py-2 text-sm"
+                className={inputClass}
               />
             </div>
             <div className="flex justify-end gap-2 pt-2">
-              <Button variant="outline" size="sm" onClick={() => setVerifyTarget(null)}>Cancel</Button>
-              <Button type="submit" variant="primary" size="sm">Record Verification</Button>
+              <Button variant="outline" size="sm" onClick={() => setVerifyTarget(null)}>{t('common.cancel')}</Button>
+              <Button type="submit" variant="primary" size="sm">{t('common.submit')}</Button>
             </div>
           </form>
+        </Modal>
+      )}
+
+      {/* Delivery Tracking & 6-Digit Handover OTP Modal */}
+      {trackingTarget && (
+        <Modal
+          wide
+          title={`Delivery Tracking & Handover OTP — Exchange #${trackingTarget.id}`}
+          onClose={() => {
+            setTrackingTarget(null);
+            setTrackingData(null);
+          }}
+        >
+          <div className="space-y-4 max-h-[78vh] overflow-y-auto pr-1 text-xs">
+            <TrackingTimeline exchange={trackingTarget} trackingData={trackingData} />
+
+            <div className="rounded-xl bg-[#F5F2EC] dark:bg-[#151D1A] border border-[#E2E3DC] dark:border-[#2D3932] p-3.5 flex items-center justify-between">
+              <span className="text-[#737B76] dark:text-[#A8B2AA]">6-Digit Handover OTP Status</span>
+              <strong className="text-[#171B19] dark:text-[#F2F4EF]">
+                {trackingData?.otpStatus?.otpVerified
+                  ? 'Verified during handover'
+                  : trackingData?.otpStatus?.active
+                  ? `Active (${trackingData.otpStatus.attemptCount}/${trackingData.otpStatus.maxAttempts} tries)`
+                  : 'Not active'}
+              </strong>
+            </div>
+
+            {(user?.id === trackingTarget.supplierId || user?.id === trackingTarget.buyerId) && (
+              <div className="rounded-xl border border-[#E2E3DC] dark:border-[#2D3932] bg-white dark:bg-[#1B2520] p-3.5 space-y-3">
+                <div className="font-semibold text-[#171B19] dark:text-[#F2F4EF] flex items-center gap-1.5">
+                  <KeyRound size={14} className="text-[#234E4B] dark:text-[#B5F36A]" /> Handover Security OTP
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={async () => {
+                      setError('');
+                      try {
+                        const res = await exchangeService.generateDeliveryOtp(trackingTarget.id);
+                        setFeedback(`6-digit OTP emailed to buyer (${res.sentToEmail}).`);
+                        openTrackingModal(trackingTarget);
+                      } catch (err) {
+                        setError(getErrorMessage(err));
+                      }
+                    }}
+                  >
+                    Email 6-Digit OTP to Buyer
+                  </Button>
+                </div>
+                {user?.id === trackingTarget.supplierId && !trackingData?.otpStatus?.otpVerified && (
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      setError('');
+                      try {
+                        await exchangeService.verifyDeliveryOtp(trackingTarget.id, otpInput);
+                        setFeedback(`Delivery OTP validated for Exchange #${trackingTarget.id}.`);
+                        setOtpInput('');
+                        openTrackingModal(trackingTarget);
+                        loadExchanges();
+                      } catch (err) {
+                        setError(getErrorMessage(err));
+                      }
+                    }}
+                    className="flex gap-2"
+                  >
+                    <input
+                      type="text"
+                      maxLength={6}
+                      pattern="[0-9]{6}"
+                      required
+                      value={otpInput}
+                      onChange={(e) => setOtpInput(e.target.value)}
+                      placeholder="Enter buyer's 6-digit OTP"
+                      className="flex-1 rounded-lg border border-[#E2E3DC] dark:border-[#2D3932] bg-white dark:bg-[#151D1A] px-3 py-1.5 text-sm font-mono-spec"
+                    />
+                    <Button type="submit" variant="dark" size="sm">Verify OTP</Button>
+                  </form>
+                )}
+              </div>
+            )}
+
+            {user?.id === trackingTarget.supplierId &&
+              !['VERIFIED', 'CANCELLED', 'COMPLETED'].includes(trackingTarget.status) &&
+              !['CANCELLED', 'DISPUTED'].includes(trackingData?.currentStatus) && (
+                <div className="space-y-3">
+                  {trackingData?.currentStatus && trackingData.currentStatus !== 'ACCEPTED' && (
+                    <div className="rounded-xl border border-amber-200 dark:border-amber-800/50 bg-amber-50 dark:bg-amber-950/30 p-3 flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[11px] text-amber-900 dark:text-amber-200">
+                        Advanced tracking stage by mistake? Roll back one step to the previous stage.
+                      </span>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={async () => {
+                          setError('');
+                          try {
+                            await exchangeService.rollbackTracking(trackingTarget.id, 'Supplier corrected tracking stage');
+                            setFeedback(`Tracking rolled back to previous stage for Exchange #${trackingTarget.id}.`);
+                            openTrackingModal(trackingTarget);
+                            loadExchanges();
+                          } catch (err) {
+                            setError(getErrorMessage(err));
+                          }
+                        }}
+                      >
+                        Roll Back Previous Stage
+                      </Button>
+                    </div>
+                  )}
+                  {trackingData?.currentStatus !== 'HANDOVER_SUCCESSFUL' && (
+                    <form
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        setError('');
+                        try {
+                          await exchangeService.updateTracking(trackingTarget.id, { ...trackForm, fulfillmentMode: 'COURIER_SHIPPING' });
+                          setFeedback(`Tracking updated to ${trackForm.status}.`);
+                          openTrackingModal(trackingTarget);
+                          loadExchanges();
+                        } catch (err) {
+                          setError(getErrorMessage(err));
+                        }
+                      }}
+                      className="rounded-xl border border-[#E2E3DC] dark:border-[#2D3932] bg-white dark:bg-[#1B2520] p-3.5 space-y-2.5"
+                    >
+                      <div className="flex items-center justify-between">
+                        <div className="font-semibold text-[#171B19] dark:text-[#F2F4EF]">{t('exchangesPage.trackingModalTitle')}</div>
+                        <span className="rounded-md bg-[#234E4B] px-2 py-0.5 text-[11px] font-mono-spec text-[#A8E63A]">
+                          Carrier Shipping
+                        </span>
+                      </div>
+                      <select
+                        value={trackForm.status}
+                        onChange={(e) => setTrackForm({ ...trackForm, status: e.target.value })}
+                        className="w-full rounded-lg border border-[#E2E3DC] dark:border-[#2D3932] px-2.5 py-1.5 bg-white dark:bg-[#151D1A]"
+                      >
+                        {allowedNextTrackingStatuses(trackingData?.currentStatus || 'ACCEPTED', 'COURIER_SHIPPING').map((st) => (
+                          <option key={st} value={st}>
+                            {t(`statuses.${st}`, { defaultValue: st })}
+                          </option>
+                        ))}
+                      </select>
+                      <div className="grid grid-cols-2 gap-2">
+                        <input
+                          placeholder="Carrier / Fleet (optional)"
+                          value={trackForm.carrierName}
+                          onChange={(e) => setTrackForm({ ...trackForm, carrierName: e.target.value })}
+                          className="rounded-lg border border-[#E2E3DC] dark:border-[#2D3932] bg-white dark:bg-[#151D1A] px-2.5 py-1.5"
+                        />
+                        <input
+                          placeholder="Tracking Ref (optional)"
+                          value={trackForm.trackingReference}
+                          onChange={(e) => setTrackForm({ ...trackForm, trackingReference: e.target.value })}
+                          className="rounded-lg border border-[#E2E3DC] dark:border-[#2D3932] bg-white dark:bg-[#151D1A] px-2.5 py-1.5"
+                        />
+                      </div>
+                      <input
+                        placeholder="Notes (e.g. Dispatched from Peenya Dock)"
+                        value={trackForm.notes}
+                        onChange={(e) => setTrackForm({ ...trackForm, notes: e.target.value })}
+                        className="w-full rounded-lg border border-[#E2E3DC] dark:border-[#2D3932] bg-white dark:bg-[#151D1A] px-2.5 py-1.5"
+                      />
+                      <Button type="submit" variant="dark" size="sm" className="w-full">
+                        Save Tracking Update
+                      </Button>
+                    </form>
+                  )}
+                </div>
+              )}
+          </div>
         </Modal>
       )}
     </DashboardLayout>
   );
 }
 
-function Modal({ title, onClose, children }) {
+function Modal({ title, onClose, children, wide = false }) {
   return (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="w-full max-w-md rounded-2xl border border-[#E2E4DE] bg-white p-6 shadow-2xl">
+      <div
+        className={`w-full ${
+          wide ? 'max-w-2xl' : 'max-w-md'
+        } rounded-2xl border border-[#E2E3DC] dark:border-[#2D3932] bg-white dark:bg-[#1B2520] text-[#171B19] dark:text-[#F2F4EF] p-6 shadow-2xl`}
+      >
         <div className="flex items-center justify-between mb-4">
           <h3 className="font-display text-base font-bold">{title}</h3>
-          <button type="button" onClick={onClose} className="p-1 rounded-lg hover:bg-[#F7F7F4] cursor-pointer">
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1 rounded-lg hover:bg-[#F5F2EC] dark:hover:bg-[#222F29] cursor-pointer"
+          >
             <X size={18} />
           </button>
         </div>

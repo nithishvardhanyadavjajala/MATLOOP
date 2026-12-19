@@ -1,6 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useRef } from 'react';
 import { motion, useReducedMotion, useScroll, useTransform } from 'framer-motion';
+import { useTranslation } from 'react-i18next';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -10,23 +10,30 @@ import {
   Lock,
   CheckCircle2,
   Factory,
-  Handshake,
-  ScanLine,
+  Boxes,
+  PackageCheck,
   FileCheck2,
+  Recycle,
+  Scale,
 } from 'lucide-react';
 import PublicLayout from '../layouts/PublicLayout';
 import Button from '../components/Button';
 import Marquee from '../components/Marquee';
 import ScrollReveal from '../components/ScrollReveal';
-import MaterialCard from '../components/MaterialCard';
-import { materialService } from '../services/materialService';
 import { useAuth } from '../context/AuthContext';
+
+const CATEGORY_STREAMS = [
+  { key: 'WOOD', icon: Layers, unitLabel: 'kg / pallets' },
+  { key: 'METAL', icon: Scale, unitLabel: 'kg / bars' },
+  { key: 'PLASTIC', icon: Recycle, unitLabel: 'units / kg' },
+  { key: 'PAPER_CARDBOARD', icon: Boxes, unitLabel: 'units / tons' },
+  { key: 'PACKAGING', icon: PackageCheck, unitLabel: 'crates / reels' },
+  { key: 'INDUSTRIAL_EQUIPMENT', icon: Factory, unitLabel: 'units / sets' },
+];
 
 export default function Home() {
   const { user, dashboardPath } = useAuth();
-  const [featured, setFeatured] = useState([]);
-  const [isPreviewMode, setIsPreviewMode] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const { t } = useTranslation();
 
   const heroRef = useRef(null);
   const prefersReduced = useReducedMotion();
@@ -35,252 +42,182 @@ export default function Home() {
     offset: ['start start', 'end start'],
   });
 
-  const bgY = useTransform(scrollYProgress, [0, 1], [0, 110]);
-  const cardFloatY = useTransform(scrollYProgress, [0, 1], [0, -45]);
-  const secondaryFloatY = useTransform(scrollYProgress, [0, 1], [0, -75]);
+  const bgY = useTransform(scrollYProgress, [0, 1], [0, 80]);
+  const cardFloatY = useTransform(scrollYProgress, [0, 1], [0, -32]);
 
-  useEffect(() => {
-    materialService
-      .search({ page: 0, size: 6, sort: 'newest' })
-      .then((res) => {
-        setFeatured(res.content || []);
-        setIsPreviewMode(Boolean(res.isPreviewMode));
-      })
-      .catch(() => setFeatured([]))
-      .finally(() => setLoading(false));
-  }, []);
+  const primaryCtaTarget = user ? dashboardPath : '/register';
+  const secondaryCtaTarget = user ? '/how-it-works' : '/login';
 
-  const listMaterialTarget =
-    user?.role === 'SUPPLIER' ? '/materials/new' : user ? dashboardPath : '/register';
+  const workflowSteps = [
+    { num: '01', icon: Layers, title: t('home.step1Title'), desc: t('home.step1Desc') },
+    { num: '02', icon: Lock, title: t('home.step2Title'), desc: t('home.step2Desc') },
+    { num: '03', icon: Repeat, title: t('home.step3Title'), desc: t('home.step3Desc') },
+    { num: '04', icon: ShieldCheck, title: t('home.step4Title'), desc: t('home.step4Desc') },
+  ];
 
   return (
     <PublicLayout darkHero>
-      {/* HERO SECTION */}
-      <section
-        ref={heroRef}
-        className="relative overflow-hidden bg-[#0B0D0C] text-white pt-32 pb-24 sm:pt-36 sm:pb-32"
-      >
-        {/* Subtle Parallax Architectural Grid */}
+      {/* HERO SECTION (Platform Narrative Only — No Marketplace Products Rendered Here) */}
+      <section ref={heroRef} className="relative overflow-hidden matloop-hero-gradient text-white pt-32 pb-24 sm:pt-36 sm:pb-28">
         <motion.div
           style={prefersReduced ? undefined : { y: bgY }}
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 opacity-35"
+          className="pointer-events-none absolute inset-0 opacity-25"
         >
           <div
             className="absolute inset-0"
             style={{
               backgroundImage:
-                'linear-gradient(to right, rgba(255,255,255,0.06) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.06) 1px, transparent 1px)',
+                'linear-gradient(to right, rgba(255,255,255,0.08) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.08) 1px, transparent 1px)',
               backgroundSize: '64px 64px',
             }}
           />
-          <div className="absolute -top-40 right-0 w-[620px] h-[620px] rounded-full bg-[#A3E635]/10 blur-[140px]" />
-          <div className="absolute bottom-0 -left-24 w-[420px] h-[420px] rounded-full bg-emerald-500/10 blur-[130px]" />
         </motion.div>
 
         <div className="relative mx-auto max-w-7xl px-5 sm:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-10 items-center">
-            {/* Left Editorial Copy */}
             <div className="lg:col-span-7 space-y-7">
               <motion.div
-                initial={prefersReduced ? false : { opacity: 0, y: 14 }}
+                initial={{ opacity: 0, y: 14 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.45 }}
-                className="inline-flex items-center gap-2.5 rounded-full border border-white/15 bg-white/5 px-3.5 py-1.5 text-xs font-mono-spec text-[#A3E635]"
+                className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3.5 py-1.5 text-[11px] font-mono-spec tracking-widest text-[#A8E63A]"
               >
-                <span className="h-2 w-2 rounded-full bg-[#A3E635]" />
-                B2B REUSABLE MATERIALS INFRASTRUCTURE
+                <span className="w-1.5 h-1.5 rounded-full bg-[#A8E63A]" />
+                {t('hero.badge')}
               </motion.div>
 
               <motion.h1
-                initial={prefersReduced ? false : { opacity: 0, y: 20 }}
+                initial={{ opacity: 0, y: 18 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.6, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
-                className="font-display text-4xl sm:text-6xl lg:text-[4.25rem] font-extrabold tracking-tight leading-[1.03] text-white"
+                transition={{ duration: 0.55, delay: 0.08 }}
+                className="font-display text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-[1.06]"
               >
-                Materials deserve{' '}
-                <span className="text-[#A3E635]">another life.</span>
+                {t('hero.headline')}
               </motion.h1>
 
               <motion.p
-                initial={prefersReduced ? false : { opacity: 0, y: 16 }}
+                initial={{ opacity: 0, y: 18 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.55, delay: 0.16 }}
-                className="text-base sm:text-lg text-[#B5BDB8] max-w-xl leading-relaxed"
+                className="text-base sm:text-lg text-[#F5F2EC]/85 max-w-2xl leading-relaxed"
               >
-                MATLOOP connects manufacturers, event organizers, and workshops holding surplus offcuts, packaging, fixtures, and equipment with businesses ready to reuse them—backed by condition grading, structured negotiation, atomic reservation, and two-party handover proof.
+                {t('hero.subtitle')}
               </motion.p>
 
               <motion.div
-                initial={prefersReduced ? false : { opacity: 0, y: 16 }}
+                initial={{ opacity: 0, y: 18 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.55, delay: 0.24 }}
                 className="flex flex-wrap items-center gap-3.5 pt-1"
               >
-                <Button to="/marketplace" variant="primary" size="lg">
-                  Explore Materials <ArrowRight size={17} />
+                <Button to={primaryCtaTarget} variant="primary" size="lg">
+                  {user ? t('nav.openWorkspace') : t('nav.getStarted')} <ArrowRight size={17} />
                 </Button>
-                <Button to={listMaterialTarget} variant="ghost" size="lg">
-                  List Your Materials <ArrowUpRight size={17} />
+                <Button to={secondaryCtaTarget} variant="ghost" size="lg">
+                  {user ? t('nav.howItWorks') : t('nav.login')} <ArrowUpRight size={17} />
                 </Button>
               </motion.div>
 
               <motion.div
-                initial={prefersReduced ? false : { opacity: 0 }}
+                initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
-                transition={{ duration: 0.6, delay: 0.34 }}
-                className="pt-4 grid grid-cols-3 gap-4 max-w-lg border-t border-white/10"
+                transition={{ delay: 0.36 }}
+                className="pt-4 flex flex-wrap gap-x-6 gap-y-2 text-xs text-[#F5F2EC]/75"
               >
-                {[
-                  { label: 'Grading', value: '5 Tiers' },
-                  { label: 'Reservation', value: 'Atomic Lock' },
-                  { label: 'Verification', value: '2-Party Proof' },
-                ].map((spec) => (
-                  <div key={spec.label} className="pt-2">
-                    <div className="text-[11px] font-mono-spec uppercase tracking-wider text-[#7C857F]">
-                      {spec.label}
-                    </div>
-                    <div className="text-sm font-semibold text-white mt-0.5">{spec.value}</div>
-                  </div>
-                ))}
+                <span className="flex items-center gap-1.5">
+                  <CheckCircle2 size={14} className="text-[#A8E63A]" /> {t('hero.trustPill1')}
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <CheckCircle2 size={14} className="text-[#A8E63A]" /> {t('hero.trustPill2')}
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <CheckCircle2 size={14} className="text-[#A8E63A]" /> {t('hero.trustPill3')}
+                </span>
               </motion.div>
             </div>
 
-            {/* Right Asymmetrical Product Composition */}
-            <div className="lg:col-span-5 relative">
-              <motion.div
-                style={prefersReduced ? undefined : { y: cardFloatY }}
-                initial={prefersReduced ? false : { opacity: 0, scale: 0.96 }}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={{ duration: 0.65, delay: 0.18 }}
-                className="rounded-2xl border border-white/15 bg-[#141816]/90 backdrop-blur-md p-6 shadow-2xl"
-              >
-                <div className="flex items-center justify-between pb-4 border-b border-white/10">
+            {/* Right Architectural Platform Architecture Card (No Live Inventory) */}
+            <motion.div
+              style={prefersReduced ? undefined : { y: cardFloatY }}
+              className="lg:col-span-5"
+            >
+              <div className="rounded-2xl border border-white/15 bg-[#153735]/85 backdrop-blur-md p-6 shadow-2xl space-y-5">
+                <div className="flex items-center justify-between border-b border-white/10 pb-3.5">
                   <div>
-                    <span className="text-[10px] font-mono-spec uppercase tracking-widest text-[#A3E635]">
-                      EXCHANGE SPECIFICATION
+                    <span className="text-[10px] font-mono-spec uppercase tracking-widest text-[#A8E63A]">
+                      SDG 12 · SDG 9 PROTOCOL
                     </span>
-                    <h3 className="font-display text-lg font-bold text-white mt-1">
-                      Kiln-Dried Birch Offcuts
-                    </h3>
+                    <h2 className="font-display text-lg font-bold text-white mt-0.5">
+                      Circular Governance Engine
+                    </h2>
                   </div>
-                  <span className="rounded-full bg-[#A3E635]/15 border border-[#A3E635]/30 px-2.5 py-1 text-[11px] font-mono-spec text-[#A3E635]">
-                    NEW_SURPLUS
-                  </span>
+                  <ShieldCheck size={22} className="text-[#A8E63A]" />
                 </div>
 
-                <div className="mt-4 grid grid-cols-2 gap-3 text-xs">
-                  <div className="rounded-lg bg-white/5 p-3 border border-white/5">
-                    <span className="text-[#8B948E] block">Available Stock</span>
-                    <strong className="font-mono-spec text-base text-white mt-0.5 block">140 sheets</strong>
-                  </div>
-                  <div className="rounded-lg bg-white/5 p-3 border border-white/5">
-                    <span className="text-[#8B948E] block">Dimensions</span>
-                    <strong className="font-mono-spec text-sm text-white mt-1 block">1200×600×18mm</strong>
-                  </div>
+                <div className="space-y-3 text-xs">
+                  {[
+                    { code: 'GATE-01', title: 'Verified Organization Emails', sub: 'Mandatory SHA-256 verification before trading' },
+                    { code: 'LOCK-02', title: 'MySQL Atomic Reservations', sub: 'Pessimistic row locking prevents over-allocation' },
+                    { code: 'ISO-03', title: 'Same-Org Purchase Prevention', sub: 'Organizations cannot self-purchase own lots' },
+                    { code: 'OTP-04', title: '6-Digit Handover & Verifier Audit', sub: 'Audited quantities only enter verified totals' },
+                  ].map((item) => (
+                    <div
+                      key={item.code}
+                      className="rounded-xl border border-white/10 bg-white/5 px-4 py-3 flex items-start gap-3"
+                    >
+                      <span className="font-mono-spec text-[10px] text-[#A8E63A] font-semibold mt-0.5 shrink-0">
+                        {item.code}
+                      </span>
+                      <div>
+                        <div className="font-semibold text-white">{item.title}</div>
+                        <div className="text-[#F5F2EC]/70 mt-0.5">{item.sub}</div>
+                      </div>
+                    </div>
+                  ))}
                 </div>
-
-                <div className="mt-4 rounded-xl bg-[#0B0D0C] border border-white/10 p-4 space-y-2.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-[#9CA59F]">1. Request &amp; Counter</span>
-                    <span className="text-[#A3E635] font-mono-spec">LOGGED</span>
-                  </div>
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-[#9CA59F]">2. Quantity Reservation</span>
-                    <span className="text-[#A3E635] font-mono-spec">LOCKED</span>
-                  </div>
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-[#9CA59F]">3. Handover Confirmation</span>
-                    <span className="text-white/80 font-mono-spec">2-PARTY</span>
-                  </div>
-                </div>
-              </motion.div>
-
-              {/* Floating Secondary Chip */}
-              <motion.div
-                style={prefersReduced ? undefined : { y: secondaryFloatY }}
-                initial={prefersReduced ? false : { opacity: 0, x: 20 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ duration: 0.6, delay: 0.32 }}
-                className="hidden sm:flex items-center gap-3 rounded-xl border border-white/15 bg-[#191F1C]/95 backdrop-blur px-4 py-3 shadow-xl absolute -bottom-8 -left-6"
-              >
-                <div className="w-9 h-9 rounded-lg bg-[#A3E635] text-[#0B0D0C] flex items-center justify-center">
-                  <ShieldCheck size={19} />
-                </div>
-                <div>
-                  <div className="text-xs font-semibold text-white">Hazardous Materials Blocked</div>
-                  <div className="text-[11px] text-[#8B948E]">Automated screening + Verifier moderation</div>
-                </div>
-              </motion.div>
-            </div>
+              </div>
+            </motion.div>
           </div>
         </div>
       </section>
 
-      {/* 1. INFINITE HORIZONTAL MARQUEE */}
-      <Marquee dark />
+      {/* INFINITE SCROLLING MARQUEE */}
+      <Marquee />
 
-      {/* 2. HOW MATLOOP WORKS (4 STEPS) */}
-      <section className="py-24 bg-[#F7F7F4]">
+      {/* FOUR GOVERNED WORKFLOW STAGES */}
+      <section className="py-20 bg-[#F5F2EC] dark:bg-[#101513]">
         <div className="mx-auto max-w-7xl px-5 sm:px-8">
           <ScrollReveal>
-            <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-14">
-              <div>
-                <span className="font-mono-spec text-xs uppercase tracking-widest text-[#16A34A] font-semibold">
-                  THE EXCHANGE PROTOCOL
-                </span>
-                <h2 className="font-display text-3xl sm:text-4xl font-extrabold text-[#111413] mt-2">
-                  Structured from surplus to verified reuse.
-                </h2>
-              </div>
-              <Link
-                to="/how-it-works"
-                className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#111413] hover:text-[#16A34A] transition-colors"
-              >
-                Read full 7-step protocol <ArrowRight size={16} />
-              </Link>
+            <div className="max-w-2xl mb-12">
+              <span className="text-xs font-mono-spec uppercase tracking-widest text-[#234E4B] dark:text-[#B5F36A]">
+                01 // LIFECYCLE
+              </span>
+              <h2 className="font-display text-3xl sm:text-4xl font-extrabold mt-2">{t('home.howTitle')}</h2>
+              <p className="text-sm sm:text-base text-[#737B76] dark:text-[#A8B2AA] mt-2">{t('home.howSubtitle')}</p>
             </div>
           </ScrollReveal>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
-            {[
-              {
-                num: '01',
-                icon: Layers,
-                title: 'Structured Listing',
-                desc: 'Suppliers publish composition, dimensions, condition grade, photos, and dock pickup terms.',
-              },
-              {
-                num: '02',
-                icon: Repeat,
-                title: 'Quote & Counter-Offer',
-                desc: 'Buyers request quantities; suppliers accept, reject, or propose revised terms with full history.',
-              },
-              {
-                num: '03',
-                icon: Lock,
-                title: 'Atomic Reservation',
-                desc: 'Accepted requests lock exact stock in MySQL so two buyers never claim the same units.',
-              },
-              {
-                num: '04',
-                icon: CheckCircle2,
-                title: 'Verified Handover',
-                desc: 'Pickup slot scheduling, two-party quantity confirmation, and independent verifier sign-off.',
-              },
-            ].map((step, i) => {
-              const Icon = step.icon;
+            {workflowSteps.map((st, idx) => {
+              const Icon = st.icon;
               return (
-                <ScrollReveal key={step.num} delay={i * 0.08}>
-                  <div className="h-full rounded-xl border border-[#E2E4DE] bg-white p-6 hover:border-[#111413]/30 transition-colors flex flex-col">
-                    <div className="flex items-center justify-between mb-6">
-                      <span className="font-mono-spec text-xs font-semibold text-[#5B635E]">{step.num}</span>
-                      <div className="w-9 h-9 rounded-lg bg-[#F0F1EC] text-[#111413] flex items-center justify-center">
-                        <Icon size={18} />
+                <ScrollReveal key={st.num} delay={idx * 0.06}>
+                  <div className="h-full rounded-2xl border border-[#E2E3DC] dark:border-[#2D3932] bg-white dark:bg-[#1B2520] p-6 flex flex-col justify-between shadow-xs hover:border-[#234E4B]/50 transition-colors">
+                    <div>
+                      <div className="flex items-center justify-between mb-5">
+                        <span className="font-mono-spec text-xs font-bold text-[#234E4B] dark:text-[#B5F36A]">
+                          {st.num}
+                        </span>
+                        <div className="w-10 h-10 rounded-xl bg-[#ECEAE3] dark:bg-[#222F29] text-[#234E4B] dark:text-[#B5F36A] flex items-center justify-center">
+                          <Icon size={18} />
+                        </div>
                       </div>
+                      <h3 className="font-display text-lg font-bold">{st.title}</h3>
+                      <p className="text-xs sm:text-sm text-[#737B76] dark:text-[#A8B2AA] mt-2 leading-relaxed">
+                        {st.desc}
+                      </p>
                     </div>
-                    <h3 className="font-display text-lg font-bold text-[#111413]">{step.title}</h3>
-                    <p className="text-sm text-[#5B635E] mt-2 leading-relaxed">{step.desc}</p>
                   </div>
                 </ScrollReveal>
               );
@@ -289,231 +226,66 @@ export default function Home() {
         </div>
       </section>
 
-      {/* 3. FEATURED MATERIAL LISTINGS */}
-      <section className="py-20 bg-white border-y border-[#E2E4DE]">
+      {/* SUPPORTED MATERIAL STREAMS (CAPABILITY SHOWCASE — NO FAKE/LIVE INVENTORY) */}
+      <section className="py-20 bg-[#ECEAE3] dark:bg-[#151D1A] border-y border-[#E2E3DC] dark:border-[#2D3932]">
         <div className="mx-auto max-w-7xl px-5 sm:px-8">
-          <ScrollReveal>
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
-              <div>
-                <span className="font-mono-spec text-xs uppercase tracking-widest text-[#16A34A] font-semibold">
-                  LIVE CATALOG
-                </span>
-                <h2 className="font-display text-3xl font-extrabold text-[#111413] mt-2">
-                  Available reusable materials
-                </h2>
-              </div>
-              <Button to="/marketplace" variant="outline" size="md">
-                Browse All Listings <ArrowRight size={15} />
-              </Button>
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-12">
+            <div>
+              <span className="text-xs font-mono-spec uppercase tracking-widest text-[#234E4B] dark:text-[#B5F36A]">
+                02 // {t('home.marqueeLabel')}
+              </span>
+              <h2 className="font-display text-3xl sm:text-4xl font-extrabold mt-2">{t('home.streamsTitle')}</h2>
+              <p className="text-sm text-[#737B76] dark:text-[#A8B2AA] mt-2">{t('home.streamsSubtitle')}</p>
             </div>
-          </ScrollReveal>
+          </div>
 
-          {isPreviewMode && (
-            <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
-              Preview catalog shown because the Spring Boot backend is currently offline. Connect Spring Boot + MySQL to load live database records and submit requests.
-            </div>
-          )}
-
-          {loading ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {[1, 2, 3].map((n) => (
-                <div key={n} className="h-80 rounded-xl bg-[#F0F1EC] animate-pulse" />
-              ))}
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {featured.map((item, idx) => (
-                <ScrollReveal key={item.id} delay={idx * 0.05}>
-                  <MaterialCard item={item} />
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+            {CATEGORY_STREAMS.map((stream, i) => {
+              const Icon = stream.icon;
+              return (
+                <ScrollReveal key={stream.key} delay={i * 0.05}>
+                  <div className="rounded-2xl border border-[#E2E3DC] dark:border-[#2D3932] bg-white dark:bg-[#1B2520] p-6 flex items-start gap-4">
+                    <div className="w-11 h-11 rounded-xl bg-[#234E4B] text-[#A8E63A] flex items-center justify-center shrink-0">
+                      <Icon size={20} />
+                    </div>
+                    <div>
+                      <h3 className="font-display text-base font-bold">{t(`statuses.${stream.key}`)}</h3>
+                      <div className="text-[11px] font-mono-spec text-[#737B76] dark:text-[#A8B2AA] mt-1">
+                        {stream.unitLabel}
+                      </div>
+                    </div>
+                  </div>
                 </ScrollReveal>
-              ))}
-            </div>
-          )}
-        </div>
-      </section>
-
-      {/* 4. WHY BUSINESSES USE MATLOOP */}
-      <section className="py-24 bg-[#F7F7F4]">
-        <div className="mx-auto max-w-7xl px-5 sm:px-8">
-          <ScrollReveal>
-            <div className="max-w-2xl mb-14">
-              <span className="font-mono-spec text-xs uppercase tracking-widest text-[#16A34A] font-semibold">
-                DESIGNED FOR OPERATIONS
-              </span>
-              <h2 className="font-display text-3xl sm:text-4xl font-extrabold text-[#111413] mt-2">
-                Built for real warehouse workflows, not classified ads.
-              </h2>
-            </div>
-          </ScrollReveal>
-
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <ScrollReveal className="lg:col-span-6">
-              <div className="h-full rounded-2xl border border-[#E2E4DE] bg-white p-8 flex flex-col justify-between">
-                <div>
-                  <div className="w-11 h-11 rounded-xl bg-[#111413] text-[#A3E635] flex items-center justify-center mb-5">
-                    <Factory size={22} />
-                  </div>
-                  <h3 className="font-display text-2xl font-bold text-[#111413]">
-                    For Suppliers &amp; Manufacturers
-                  </h3>
-                  <p className="text-sm text-[#5B635E] mt-3 leading-relaxed">
-                    Turn predictable production offcuts, surplus packaging, and retired event fixtures into discoverable inventory—with clear pickup windows and locked quantities once accepted.
-                  </p>
-                </div>
-                <ul className="mt-6 space-y-2.5 text-sm text-[#2C332F]">
-                  <li className="flex items-center gap-2"><CheckCircle2 size={16} className="text-[#16A34A]" /> Edit specs safely until stock is committed</li>
-                  <li className="flex items-center gap-2"><CheckCircle2 size={16} className="text-[#16A34A]" /> Partial-lot allocation across multiple buyers</li>
-                  <li className="flex items-center gap-2"><CheckCircle2 size={16} className="text-[#16A34A]" /> Full counter-offer audit log per request</li>
-                </ul>
-              </div>
-            </ScrollReveal>
-
-            <ScrollReveal delay={0.1} className="lg:col-span-6">
-              <div className="h-full rounded-2xl border border-[#E2E4DE] bg-white p-8 flex flex-col justify-between">
-                <div>
-                  <div className="w-11 h-11 rounded-xl bg-[#A3E635] text-[#0B0D0C] flex items-center justify-center mb-5">
-                    <Handshake size={22} />
-                  </div>
-                  <h3 className="font-display text-2xl font-bold text-[#111413]">
-                    For Buyers, Workshops &amp; Repair Labs
-                  </h3>
-                  <p className="text-sm text-[#5B635E] mt-3 leading-relaxed">
-                    Filter available materials by composition, condition grade, minimum volume, and city before requesting a lot or scheduling dock collection.
-                  </p>
-                </div>
-                <ul className="mt-6 space-y-2.5 text-sm text-[#2C332F]">
-                  <li className="flex items-center gap-2"><CheckCircle2 size={16} className="text-[#16A34A]" /> Real-time remaining stock visibility</li>
-                  <li className="flex items-center gap-2"><CheckCircle2 size={16} className="text-[#16A34A]" /> Transparent pickup &amp; loading requirements</li>
-                  <li className="flex items-center gap-2"><CheckCircle2 size={16} className="text-[#16A34A]" /> Discrepancy protection at collection handover</li>
-                </ul>
-              </div>
-            </ScrollReveal>
+              );
+            })}
           </div>
         </div>
       </section>
 
-      {/* 5. TRUST & VERIFICATION DARK FEATURE SECTION */}
-      <section className="py-24 bg-[#0B0D0C] text-white">
+      {/* TRUST ARCHITECTURE & FINAL CTA */}
+      <section className="py-20 bg-[#F5F2EC] dark:bg-[#101513]">
         <div className="mx-auto max-w-7xl px-5 sm:px-8">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-            <ScrollReveal className="lg:col-span-5 space-y-5">
-              <span className="font-mono-spec text-xs uppercase tracking-widest text-[#A3E635]">
-                TRUST &amp; MODERATION
-              </span>
+          <div className="rounded-3xl matloop-cta-gradient text-white p-8 sm:p-14 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-8 shadow-xl">
+            <div className="max-w-2xl space-y-3">
+              <div className="inline-flex items-center gap-2 text-xs font-mono-spec text-[#A8E63A] uppercase tracking-widest">
+                <FileCheck2 size={14} /> {t('home.whyTitle')}
+              </div>
               <h2 className="font-display text-3xl sm:text-4xl font-extrabold leading-tight">
-                Verified exchanges, never inflated metrics.
+                {t('home.ctaTitle')}
               </h2>
-              <p className="text-sm sm:text-base text-[#A0A8A2] leading-relaxed">
-                MATLOOP separates listed stock from reserved lots and verified exchanges. Independent Network Verifiers review flagged listings and resolve quantity mismatches before any exchange enters circularity totals.
+              <p className="text-sm sm:text-base text-[#F5F2EC]/85">
+                {t('home.ctaSubtitle')}
               </p>
-              <Button to="/about" variant="ghost" size="md">
-                Read Responsible Reporting Policy <ArrowRight size={15} />
+            </div>
+            <div className="flex flex-wrap gap-3 shrink-0">
+              <Button to="/register" variant="primary" size="lg">
+                {t('home.ctaButton')} <ArrowRight size={16} />
               </Button>
-            </ScrollReveal>
-
-            <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {[
-                {
-                  icon: ScanLine,
-                  title: 'Hazardous Screening',
-                  desc: 'Automated rejection of asbestos, toxic chemicals, biohazards, and controlled materials.',
-                },
-                {
-                  icon: Lock,
-                  title: 'Pessimistic Stock Locks',
-                  desc: 'Row-level database locks prevent double-booking when multiple buyers request the same lot.',
-                },
-                {
-                  icon: FileCheck2,
-                  title: 'Two-Party Handover Proof',
-                  desc: 'Both supplier and buyer submit confirmed quantities; mismatches automatically escalate to DISPUTED.',
-                },
-                {
-                  icon: ShieldCheck,
-                  title: 'Verifier Audit Trail',
-                  desc: 'Network verifiers inspect flags, review proof documents, and record verified exchange quantities.',
-                },
-              ].map((card, i) => {
-                const Icon = card.icon;
-                return (
-                  <ScrollReveal key={card.title} delay={i * 0.06}>
-                    <div className="rounded-xl border border-white/10 bg-[#141816] p-6 h-full">
-                      <Icon size={20} className="text-[#A3E635] mb-3" />
-                      <h3 className="font-display text-base font-bold text-white">{card.title}</h3>
-                      <p className="text-xs text-[#9AA39D] mt-2 leading-relaxed">{card.desc}</p>
-                    </div>
-                  </ScrollReveal>
-                );
-              })}
+              <Button to="/how-it-works" variant="ghost" size="lg">
+                {t('nav.howItWorks')}
+              </Button>
             </div>
           </div>
-        </div>
-      </section>
-
-      {/* 6. PLATFORM WORKFLOW VISUALIZATION */}
-      <section className="py-24 bg-[#F7F7F4]">
-        <div className="mx-auto max-w-7xl px-5 sm:px-8">
-          <ScrollReveal>
-            <div className="rounded-2xl border border-[#E2E4DE] bg-white p-8 sm:p-12">
-              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 mb-10">
-                <div>
-                  <span className="font-mono-spec text-xs uppercase tracking-widest text-[#16A34A] font-semibold">
-                    STATUS-DRIVEN LIFECYCLE
-                  </span>
-                  <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-[#111413] mt-2">
-                    Every state transition is auditable.
-                  </h2>
-                </div>
-                <Button to="/how-it-works" variant="dark" size="sm">
-                  Explore Workflow Details <ArrowRight size={14} />
-                </Button>
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3">
-                {[
-                  { state: 'ACTIVE', sub: 'Listed & searchable' },
-                  { state: 'PENDING', sub: 'Buyer request sent' },
-                  { state: 'COUNTERED', sub: 'Terms negotiated' },
-                  { state: 'RESERVED', sub: 'Quantity locked' },
-                  { state: 'SCHEDULED', sub: 'Collection slot set' },
-                  { state: 'VERIFIED', sub: '2-party confirmed' },
-                ].map((node, idx) => (
-                  <div
-                    key={node.state}
-                    className="rounded-xl border border-[#E2E4DE] bg-[#F7F7F4] p-4 flex flex-col justify-between"
-                  >
-                    <span className="font-mono-spec text-[10px] text-[#5B635E]">0{idx + 1}</span>
-                    <div className="mt-3">
-                      <div className="font-mono-spec text-xs font-bold text-[#111413]">{node.state}</div>
-                      <div className="text-[11px] text-[#5B635E] mt-0.5">{node.sub}</div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </ScrollReveal>
-        </div>
-      </section>
-
-      {/* 7. FINAL CTA SECTION */}
-      <section className="py-20 bg-[#111413] text-white">
-        <div className="mx-auto max-w-5xl px-5 sm:px-8 text-center space-y-6">
-          <ScrollReveal>
-            <h2 className="font-display text-3xl sm:text-5xl font-extrabold tracking-tight">
-              Ready to circulate surplus materials?
-            </h2>
-            <p className="text-sm sm:text-base text-[#A8B0AA] max-w-xl mx-auto mt-4">
-              Create a Supplier, Buyer, or Network Verifier organization account to start listing, requesting, and verifying material exchanges.
-            </p>
-            <div className="flex flex-wrap items-center justify-center gap-3.5 mt-8">
-              <Button to="/marketplace" variant="primary" size="lg">
-                Browse Marketplace <ArrowRight size={17} />
-              </Button>
-              <Button to="/register" variant="ghost" size="lg">
-                Register Organization
-              </Button>
-            </div>
-          </ScrollReveal>
         </div>
       </section>
     </PublicLayout>

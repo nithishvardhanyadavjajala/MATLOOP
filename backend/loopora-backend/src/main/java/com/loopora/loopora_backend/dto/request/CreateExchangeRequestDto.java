@@ -1,5 +1,6 @@
 package com.loopora.loopora_backend.dto.request;
 
+import com.loopora.loopora_backend.entity.enums.FulfillmentMode;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotNull;
 import java.math.BigDecimal;
@@ -15,7 +16,10 @@ public record CreateExchangeRequestDto(
 
         String proposedTerms,
 
+        @NotNull(message = "Preferred pickup date is required")
         LocalDate preferredPickupDate,
 
-        String message
+        String message,
+
+        FulfillmentMode fulfillmentMode
 ) {}

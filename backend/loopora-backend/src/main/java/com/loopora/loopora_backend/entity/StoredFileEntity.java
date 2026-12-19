@@ -25,6 +25,15 @@ public class StoredFileEntity {
     @Column(name = "file_size", nullable = false)
     private long fileSize;
 
+    @Column(name = "private_access")
+    private Boolean privateAccess = Boolean.FALSE;
+
+    @Column(name = "owner_user_id")
+    private Long ownerUserId;
+
+    @Column(name = "related_exchange_id")
+    private Long relatedExchangeId;
+
     @Lob
     @Basic(fetch = FetchType.LAZY)
     @Column(name = "file_data", nullable = false, columnDefinition = "LONGBLOB")
@@ -52,6 +61,15 @@ public class StoredFileEntity {
 
     public long getFileSize() { return fileSize; }
     public void setFileSize(long fileSize) { this.fileSize = fileSize; }
+
+    public boolean isPrivateAccess() { return Boolean.TRUE.equals(privateAccess); }
+    public void setPrivateAccess(Boolean privateAccess) { this.privateAccess = privateAccess; }
+
+    public Long getOwnerUserId() { return ownerUserId; }
+    public void setOwnerUserId(Long ownerUserId) { this.ownerUserId = ownerUserId; }
+
+    public Long getRelatedExchangeId() { return relatedExchangeId; }
+    public void setRelatedExchangeId(Long relatedExchangeId) { this.relatedExchangeId = relatedExchangeId; }
 
     public byte[] getFileData() { return fileData; }
     public void setFileData(byte[] fileData) { this.fileData = fileData; }

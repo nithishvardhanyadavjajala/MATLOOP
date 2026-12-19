@@ -69,9 +69,11 @@ public class SecurityConfig {
                         })
                 )
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/auth/register", "/api/auth/login").permitAll()
+                        .requestMatchers("/api/auth/register", "/api/auth/login", "/api/auth/refresh", "/api/auth/verify-email", "/api/auth/resend-verification", "/api/auth/verification-status").permitAll()
+                        .requestMatchers("/api/payments/webhook").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/material-listings", "/api/material-listings/{id:[0-9]+}").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/uploads/**", "/v3/api-docs", "/swagger-ui.html").permitAll()
+                        .requestMatchers("/api/verifier/**").hasRole("NETWORK_VERIFIER")
                         .requestMatchers("/error").permitAll()
                         .anyRequest().authenticated()
                 )
@@ -99,7 +101,7 @@ public class SecurityConfig {
                 .toList();
         config.setAllowedOrigins(origins);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept", "Origin"));
+        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept", "Origin", "Stripe-Signature", "Accept-Language"));
         config.setExposedHeaders(List.of("Content-Disposition"));
         config.setAllowCredentials(true);
         config.setMaxAge(3600L);

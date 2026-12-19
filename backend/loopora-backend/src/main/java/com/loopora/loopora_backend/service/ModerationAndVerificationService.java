@@ -8,11 +8,13 @@ import com.loopora.loopora_backend.dto.response.ExchangeVerificationResponse;
 import com.loopora.loopora_backend.dto.response.ListingFlagResponse;
 import com.loopora.loopora_backend.entity.*;
 import com.loopora.loopora_backend.entity.enums.*;
+import com.loopora.loopora_backend.event.EmailDispatchRequestedEvent;
 import com.loopora.loopora_backend.exception.BusinessValidationException;
 import com.loopora.loopora_backend.exception.ConflictException;
 import com.loopora.loopora_backend.exception.ForbiddenOperationException;
 import com.loopora.loopora_backend.exception.ResourceNotFoundException;
 import com.loopora.loopora_backend.repository.*;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,6 +34,10 @@ public class ModerationAndVerificationService {
     private final ExchangeVerificationRepository verificationRepository;
     private final ExchangeService exchangeService;
     private final NotificationService notificationService;
+    private final DeliveryService deliveryService;
+    private final ApplicationEventPublisher eventPublisher;
+    private final OrganizationAccessHelper orgHelper;
+    private final AuditLogService auditLogService;
 
     public ModerationAndVerificationService(
             ListingFlagRepository flagRepository,
@@ -41,7 +47,11 @@ public class ModerationAndVerificationService {
             ExchangeRepository exchangeRepository,
             ExchangeVerificationRepository verificationRepository,
             ExchangeService exchangeService,
-            NotificationService notificationService) {
+            NotificationService notificationService,
+            DeliveryService deliveryService,
+            ApplicationEventPublisher eventPublisher,
+            OrganizationAccessHelper orgHelper,
+            AuditLogService auditLogService) {
         this.flagRepository = flagRepository;
         this.materialRepository = materialRepository;
         this.userRepository = userRepository;
@@ -50,6 +60,10 @@ public class ModerationAndVerificationService {
         this.verificationRepository = verificationRepository;
         this.exchangeService = exchangeService;
         this.notificationService = notificationService;
+        this.deliveryService = deliveryService;
+        this.eventPublisher = eventPublisher;
+        this.orgHelper = orgHelper;
+        this.auditLogService = auditLogService;
     }
 
     @Transactional
@@ -59,6 +73,17 @@ public class ModerationAndVerificationService {
         Material listing = materialRepository.findByIdForUpdate(listingId)
                 .orElseThrow(() -> new ResourceNotFoundException("Material listing not found"));
 
+        if (orgHelper.isSameOrganization(reporter, listing.getSupplier())) {
+            throw new ForbiddenOperationException("Organizations cannot flag their own listings");
+        }
+        boolean duplicateOpen = flagRepository.findByListingIdOrderByCreatedAtDesc(listingId).stream()
+                .anyMatch(f -> f.getReporter().getId().equals(reporterId)
+                        && (f.getStatus() == FlagStatus.OPEN || f.getStatus() == FlagStatus.UNDER_REVIEW));
+        if (duplicateOpen) {
+            throw new ConflictException("You have already submitted an active flag for this listing");
+        }
+
+        String prevStatus = listing.getStatus().name();
         ListingFlag flag = new ListingFlag();
         flag.setListing(listing);
         flag.setReporter(reporter);
@@ -76,7 +101,9 @@ public class ModerationAndVerificationService {
                 "Your listing \"" + listing.getTitle() + "\" was flagged (" + dto.reason() + ") and is under verifier review.",
                 NotificationType.FLAG_CREATED,
                 "LISTING",
-                listing.getId()
+                listing.getId(),
+                "/verifier/workspace",
+                "FLAG_SUP_" + flag.getId()
         );
         notificationService.notifyVerifiers(
                 "New listing flag submitted",
@@ -85,6 +112,30 @@ public class ModerationAndVerificationService {
                 "FLAG",
                 flag.getId()
         );
+        eventPublisher.publishEvent(new EmailDispatchRequestedEvent(
+                "LISTING_FLAGGED",
+                listing.getSupplier().getEmail(),
+                listing.getSupplier().getName(),
+                listing.getSupplier().getPreferredLanguage(),
+                "FLAG_SUP_MAIL_" + flag.getId(),
+                "Listing Flagged for Review: " + listing.getTitle(),
+                "Your listing \"" + listing.getTitle() + "\" was flagged for " + dto.reason() + " and is awaiting verifier moderation.",
+                java.util.Map.of("listingId", String.valueOf(listing.getId()), "materialTitle", listing.getTitle(), "status", "FLAGGED")
+        ));
+        for (User v : userRepository.findByRole(UserRole.NETWORK_VERIFIER)) {
+            eventPublisher.publishEvent(new EmailDispatchRequestedEvent(
+                    "LISTING_FLAGGED",
+                    v.getEmail(),
+                    v.getName(),
+                    v.getPreferredLanguage(),
+                    "FLAG_VER_MAIL_" + flag.getId() + "_" + v.getId(),
+                    "Moderation Needed: Listing #" + listing.getId() + " Flagged",
+                    "Listing \"" + listing.getTitle() + "\" was flagged (" + dto.reason() + "). Inspect in Verifier Workspace.",
+                    java.util.Map.of("listingId", String.valueOf(listing.getId()), "materialTitle", listing.getTitle(), "status", "OPEN")
+            ));
+        }
+        auditLogService.record(reporter, "LISTING_FLAGGED", "LISTING", listing.getId(),
+                "MAT-" + listing.getId(), prevStatus, "FLAGGED", dto.reason() + ": " + dto.description());
 
         return toFlagResponse(flag);
     }
@@ -97,7 +148,9 @@ public class ModerationAndVerificationService {
                     ? flagRepository.findByStatusOrderByCreatedAtDesc(status)
                     : flagRepository.findAllByOrderByCreatedAtDesc();
         } else {
-            flags = flagRepository.findByReporterIdOrderByCreatedAtDesc(userId);
+            flags = flagRepository.findByReporterIdOrderByCreatedAtDesc(userId).stream()
+                    .filter(f -> status == null || f.getStatus() == status)
+                    .toList();
         }
         return flags.stream().map(this::toFlagResponse).toList();
     }
@@ -119,9 +172,39 @@ public class ModerationAndVerificationService {
         Material listing = materialRepository.findByIdForUpdate(flag.getListing().getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Material listing not found"));
 
+        String prevFlagStatus = flag.getStatus().name();
         String decision = dto.decision().trim().toUpperCase(Locale.ROOT);
         flag.setVerifier(verifier);
         flag.setResolutionNotes(dto.resolutionNotes());
+
+        if ("UNDER_REVIEW".equals(decision) || "REQUEST_INFO".equals(decision)) {
+            flag.setStatus(FlagStatus.UNDER_REVIEW);
+            flagRepository.save(flag);
+            notificationService.notifyUser(
+                    listing.getSupplier(),
+                    "Additional info requested on flagged listing",
+                    "Verifier marked \"" + listing.getTitle() + "\" UNDER_REVIEW: " + (dto.resolutionNotes() != null ? dto.resolutionNotes() : "Provide composition/safety proof"),
+                    NotificationType.VERIFICATION,
+                    "LISTING",
+                    listing.getId(),
+                    "/listings/manage",
+                    "FLAG_INFO_" + flag.getId()
+            );
+            eventPublisher.publishEvent(new EmailDispatchRequestedEvent(
+                    "LISTING_MODERATION",
+                    listing.getSupplier().getEmail(),
+                    listing.getSupplier().getName(),
+                    listing.getSupplier().getPreferredLanguage(),
+                    "FLAG_INFO_MAIL_" + flag.getId(),
+                    "Information Requested: " + listing.getTitle(),
+                    "Verifier requested clarification on \"" + listing.getTitle() + "\": " + (dto.resolutionNotes() != null ? dto.resolutionNotes() : "Please update listing specifications."),
+                    java.util.Map.of("listingId", String.valueOf(listing.getId()), "status", "UNDER_REVIEW")
+            ));
+            auditLogService.record(verifier, "FLAG_UNDER_REVIEW", "LISTING_FLAG", flag.getId(),
+                    "FLG-" + flag.getId(), prevFlagStatus, "UNDER_REVIEW", dto.resolutionNotes());
+            return toFlagResponse(flag);
+        }
+
         flag.setResolvedAt(LocalDateTime.now());
 
         if ("APPROVE_LISTING".equals(decision)) {
@@ -140,30 +223,62 @@ public class ModerationAndVerificationService {
                 }
                 materialRepository.save(listing);
             }
-            notificationService.notifyUser(
-                    listing.getSupplier(),
-                    "Flag dismissed — listing approved",
-                    "Verifier approved \"" + listing.getTitle() + "\" back to the marketplace.",
-                    NotificationType.FLAG_RESOLVED,
-                    "LISTING",
-                    listing.getId()
-            );
+            for (User u : List.of(listing.getSupplier(), flag.getReporter())) {
+                notificationService.notifyUser(
+                        u,
+                        "Flag dismissed — listing approved",
+                        "Verifier approved \"" + listing.getTitle() + "\" after review.",
+                        NotificationType.FLAG_RESOLVED,
+                        "LISTING",
+                        listing.getId(),
+                        "/marketplace",
+                        "FLAG_APP_" + flag.getId() + "_" + u.getId()
+                );
+                eventPublisher.publishEvent(new EmailDispatchRequestedEvent(
+                        "LISTING_MODERATION",
+                        u.getEmail(),
+                        u.getName(),
+                        u.getPreferredLanguage(),
+                        "FLAG_APP_MAIL_" + flag.getId() + "_" + u.getId(),
+                        "Moderation Result: " + listing.getTitle() + " Approved",
+                        "Verifier approved listing \"" + listing.getTitle() + "\". Notes: " + (dto.resolutionNotes() != null ? dto.resolutionNotes() : "Compliant"),
+                        java.util.Map.of("listingId", String.valueOf(listing.getId()), "status", "APPROVED_LISTING")
+                ));
+            }
+            auditLogService.record(verifier, "FLAG_APPROVED", "LISTING_FLAG", flag.getId(),
+                    "FLG-" + flag.getId(), prevFlagStatus, "APPROVED_LISTING", dto.resolutionNotes());
         } else if ("REJECT_LISTING".equals(decision)) {
             flag.setStatus(FlagStatus.REJECTED_LISTING);
             flagRepository.save(flag);
             listing.setStatus(MaterialStatus.SUSPENDED);
             materialRepository.save(listing);
 
-            notificationService.notifyUser(
-                    listing.getSupplier(),
-                    "Listing suspended by verifier",
-                    "Your listing \"" + listing.getTitle() + "\" was suspended after moderation review.",
-                    NotificationType.FLAG_RESOLVED,
-                    "LISTING",
-                    listing.getId()
-            );
+            for (User u : List.of(listing.getSupplier(), flag.getReporter())) {
+                notificationService.notifyUser(
+                        u,
+                        "Listing suspended by verifier",
+                        "Listing \"" + listing.getTitle() + "\" was suspended after moderation review.",
+                        NotificationType.FLAG_RESOLVED,
+                        "LISTING",
+                        listing.getId(),
+                        "/verifier/workspace",
+                        "FLAG_REJ_" + flag.getId() + "_" + u.getId()
+                );
+                eventPublisher.publishEvent(new EmailDispatchRequestedEvent(
+                        "LISTING_MODERATION",
+                        u.getEmail(),
+                        u.getName(),
+                        u.getPreferredLanguage(),
+                        "FLAG_REJ_MAIL_" + flag.getId() + "_" + u.getId(),
+                        "Moderation Result: " + listing.getTitle() + " Suspended",
+                        "Verifier suspended listing \"" + listing.getTitle() + "\". Notes: " + (dto.resolutionNotes() != null ? dto.resolutionNotes() : "Policy review"),
+                        java.util.Map.of("listingId", String.valueOf(listing.getId()), "status", "SUSPENDED")
+                ));
+            }
+            auditLogService.record(verifier, "FLAG_REJECTED_SUSPENDED", "LISTING_FLAG", flag.getId(),
+                    "FLG-" + flag.getId(), prevFlagStatus, "REJECTED_LISTING", dto.resolutionNotes());
         } else {
-            throw new BusinessValidationException("Decision must be APPROVE_LISTING or REJECT_LISTING");
+            throw new BusinessValidationException("Decision must be APPROVE_LISTING, REJECT_LISTING, or UNDER_REVIEW");
         }
 
         return toFlagResponse(flag);
@@ -177,8 +292,9 @@ public class ModerationAndVerificationService {
             throw new ForbiddenOperationException("Only network verifiers can verify exchanges");
         }
 
-        Exchange exchange = exchangeRepository.findById(exchangeId)
+        Exchange exchange = exchangeRepository.findByIdForUpdate(exchangeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Exchange not found"));
+        String prevStatus = exchange.getStatus().name();
         if (exchange.getStatus() != ExchangeStatus.COMPLETED && exchange.getStatus() != ExchangeStatus.DISPUTED) {
             throw new ConflictException("Only COMPLETED or DISPUTED exchanges can be verified (current: " + exchange.getStatus() + ")");
         }
@@ -198,7 +314,9 @@ public class ModerationAndVerificationService {
 
         if (dto.decision() == VerificationDecision.REJECTED) {
             exchange.setStatus(ExchangeStatus.CANCELLED);
+            exchange.setTrackingStatus(DeliveryTrackingStatus.CANCELLED);
             exchange.setVerifiedQty(BigDecimal.ZERO);
+            deliveryService.invalidateActiveOtps(exchange.getId());
 
             Material listing = materialRepository.findByIdForUpdate(exchange.getListing().getId())
                     .orElseThrow(() -> new ResourceNotFoundException("Material listing not found"));
@@ -220,11 +338,27 @@ public class ModerationAndVerificationService {
         }
 
         exchange = exchangeRepository.save(exchange);
+        auditLogService.record(verifier, "EXCHANGE_" + dto.decision().name(), "EXCHANGE", exchange.getId(),
+                "EX-" + exchange.getId(), prevStatus, exchange.getStatus().name(), dto.notes());
 
         String notifyMsg = "Exchange #" + exchange.getId() + " marked " + exchange.getStatus()
                 + " (verified qty: " + exchange.getVerifiedQty() + " " + exchange.getListing().getUnit() + ")";
         notificationService.notifyUser(exchange.getSupplier(), "Exchange verification updated", notifyMsg, NotificationType.EXCHANGE_VERIFIED, "EXCHANGE", exchange.getId());
         notificationService.notifyUser(exchange.getBuyer(), "Exchange verification updated", notifyMsg, NotificationType.EXCHANGE_VERIFIED, "EXCHANGE", exchange.getId());
+
+        String evType = exchange.getStatus() == ExchangeStatus.CANCELLED ? "EXCHANGE_CANCELLED" : "EXCHANGE_VERIFIED";
+        eventPublisher.publishEvent(new EmailDispatchRequestedEvent(
+                evType, exchange.getSupplier().getEmail(), exchange.getSupplier().getName(),
+                exchange.getSupplier().getPreferredLanguage(), evType + "_SUP_" + exchange.getId(),
+                "Exchange #" + exchange.getId() + " Verification Update", notifyMsg,
+                java.util.Map.of("exchangeId", String.valueOf(exchange.getId()))
+        ));
+        eventPublisher.publishEvent(new EmailDispatchRequestedEvent(
+                evType, exchange.getBuyer().getEmail(), exchange.getBuyer().getName(),
+                exchange.getBuyer().getPreferredLanguage(), evType + "_BUY_" + exchange.getId(),
+                "Exchange #" + exchange.getId() + " Verification Update", notifyMsg,
+                java.util.Map.of("exchangeId", String.valueOf(exchange.getId()))
+        ));
 
         return exchangeService.toResponse(exchange);
     }

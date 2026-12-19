@@ -1,15 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { Search, MessageSquare, ArrowLeftRight, CalendarCheck } from 'lucide-react';
 import DashboardLayout from '../layouts/DashboardLayout';
 import StatusBadge from '../components/StatusBadge';
 import Button from '../components/Button';
+import { DashboardKpiSkeleton, TableSkeleton } from '../components/SkeletonLoader';
 import { reportService } from '../services/reportService';
 import { exchangeService } from '../services/exchangeService';
 import { getErrorMessage } from '../services/api';
 import { formatDateTime } from '../utils/constants';
 
 export default function BuyerDashboard() {
+  const { t } = useTranslation();
   const [summary, setSummary] = useState(null);
   const [requests, setRequests] = useState([]);
   const [exchanges, setExchanges] = useState([]);
@@ -35,61 +38,69 @@ export default function BuyerDashboard() {
 
   return (
     <DashboardLayout
-      title="Buyer Dashboard"
-      subtitle="Browse reusable inventory, respond to counter-offers, and schedule collection"
+      title={t('buyerDashboard.title')}
+      subtitle={t('buyerDashboard.subtitle')}
       actions={
         <Button to="/marketplace" variant="dark" size="sm">
-          <Search size={15} /> Browse Marketplace
+          <Search size={15} /> {t('buyerDashboard.browseMarketplace')}
         </Button>
       }
     >
       {error && (
-        <div className="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>
+        <div className="mb-5 rounded-xl border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 px-4 py-3 text-sm text-red-700 dark:text-red-300">{error}</div>
       )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        {[
-          { label: 'Marketplace Listings', val: m.availableMarketplaceListings ?? 0 },
-          { label: 'My Submitted Requests', val: m.totalRequestsSubmitted ?? 0 },
-          { label: 'Counter-Offers Awaiting', val: m.counterOffersAwaitingReply ?? 0 },
-          { label: 'Verified Qty Collected', val: summary?.verifiedQuantity ?? 0, accent: true },
-        ].map((kpi) => (
-          <div
-            key={kpi.label}
-            className={`rounded-xl border p-5 ${
-              kpi.accent ? 'bg-[#111413] text-white border-[#111413]' : 'bg-white border-[#E2E4DE]'
-            }`}
-          >
-            <div className={`text-[11px] font-mono-spec uppercase tracking-wider ${kpi.accent ? 'text-[#A3E635]' : 'text-[#5B635E]'}`}>
-              {kpi.label}
+      {loading ? (
+        <div className="mb-6">
+          <DashboardKpiSkeleton count={4} />
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+          {[
+            { label: t('buyerDashboard.requestsSubmitted'), val: m.totalRequestsSubmitted ?? 0 },
+            { label: t('buyerDashboard.acceptedReserved'), val: m.scheduledOrActivePickups ?? 0 },
+            { label: t('buyerDashboard.completedVerified'), val: m.completedOrVerifiedExchanges ?? 0 },
+            { label: t('buyerDashboard.verifiedAcquired'), val: summary?.verifiedQuantity ?? 0, accent: true },
+          ].map((kpi) => (
+            <div
+              key={kpi.label}
+              className={`rounded-xl border p-5 ${
+                kpi.accent ? 'matloop-cta-gradient text-white border-[#234E4B]' : 'bg-white dark:bg-[#1B2520] border-[#E2E3DC] dark:border-[#2D3932]'
+              }`}
+            >
+              <div className={`text-[11px] font-mono-spec uppercase tracking-wider ${kpi.accent ? 'text-[#A8E63A]' : 'text-[#737B76] dark:text-[#A8B2AA]'}`}>
+                {kpi.label}
+              </div>
+              <div className="font-display text-3xl font-extrabold mt-2">{kpi.val}</div>
             </div>
-            <div className="font-display text-3xl font-extrabold mt-2">{loading ? '—' : kpi.val}</div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="rounded-xl border border-[#E2E4DE] bg-white p-6">
+        <div className="rounded-xl border border-[#E2E3DC] dark:border-[#2D3932] bg-white dark:bg-[#1B2520] p-6">
           <div className="flex items-center justify-between mb-4">
             <h3 className="font-display text-base font-bold flex items-center gap-2">
-              <MessageSquare size={17} className="text-[#16A34A]" /> My Requests &amp; Quotes
+              <MessageSquare size={17} className="text-[#234E4B] dark:text-[#B5F36A]" /> {t('buyerDashboard.myRequestsTitle')}
             </h3>
-            <Button to="/requests" variant="outline" size="sm">Open Requests</Button>
+            <Button to="/requests" variant="outline" size="sm">{t('buyerDashboard.viewAll')}</Button>
           </div>
-          {requests.length === 0 ? (
-            <p className="text-sm text-[#5B635E]">No requests submitted yet.</p>
+          {loading ? (
+            <TableSkeleton rows={3} />
+          ) : requests.length === 0 ? (
+            <p className="text-sm text-[#737B76] dark:text-[#A8B2AA]">{t('buyerDashboard.noRequests')}</p>
           ) : (
             <div className="space-y-3">
               {requests.slice(0, 5).map((r) => (
                 <Link
                   key={r.id}
                   to="/requests"
-                  className="rounded-lg border border-[#ECEEE8] p-3.5 flex items-center justify-between gap-3 hover:border-[#111413]/30 hover:bg-[#FAFAF8] transition-colors"
+                  className="rounded-lg border border-[#E2E3DC] dark:border-[#2D3932] p-3.5 flex items-center justify-between gap-3 hover:border-[#234E4B]/40 hover:bg-[#F5F2EC] dark:hover:bg-[#222F29] transition-colors"
                 >
                   <div>
-                    <div className="text-sm font-semibold text-[#111413]">{r.listingTitle}</div>
-                    <div className="text-xs text-[#5B635E]">
-                      {r.supplierOrganization} · {r.requestedQty} {r.listingUnit}
+                    <div className="text-sm font-semibold text-[#171B19] dark:text-[#F2F4EF]">{r.listingTitle}</div>
+                    <div className="text-xs text-[#737B76] dark:text-[#A8B2AA]">
+                      {r.supplierOrganization} · {t('buyerDashboard.requestedLabel')} {r.requestedQty} {r.listingUnit}
                     </div>
                   </div>
                   <StatusBadge status={r.status} />
@@ -99,29 +110,31 @@ export default function BuyerDashboard() {
           )}
         </div>
 
-        <div className="rounded-xl border border-[#E2E4DE] bg-white p-6">
+        <div className="rounded-xl border border-[#E2E3DC] dark:border-[#2D3932] bg-white dark:bg-[#1B2520] p-6">
           <div className="flex items-center justify-between mb-4">
             <h3 className="font-display text-base font-bold flex items-center gap-2">
-              <CalendarCheck size={17} className="text-[#16A34A]" /> Accepted &amp; Scheduled Exchanges
+              <CalendarCheck size={17} className="text-[#234E4B] dark:text-[#B5F36A]" /> {t('buyerDashboard.exchangesTitle')}
             </h3>
-            <Button to="/exchanges" variant="outline" size="sm">Manage Exchanges</Button>
+            <Button to="/exchanges" variant="outline" size="sm">{t('buyerDashboard.manageAll')}</Button>
           </div>
-          {exchanges.length === 0 ? (
-            <p className="text-sm text-[#5B635E]">No accepted exchanges yet.</p>
+          {loading ? (
+            <TableSkeleton rows={3} />
+          ) : exchanges.length === 0 ? (
+            <p className="text-sm text-[#737B76] dark:text-[#A8B2AA]">{t('buyerDashboard.noExchanges')}</p>
           ) : (
             <div className="space-y-3">
               {exchanges.slice(0, 5).map((ex) => (
                 <Link
                   key={ex.id}
                   to="/exchanges"
-                  className="rounded-lg border border-[#ECEEE8] p-3.5 flex items-center justify-between gap-3 hover:border-[#111413]/30 hover:bg-[#FAFAF8] transition-colors"
+                  className="rounded-lg border border-[#E2E3DC] dark:border-[#2D3932] p-3.5 flex items-center justify-between gap-3 hover:border-[#234E4B]/40 hover:bg-[#F5F2EC] dark:hover:bg-[#222F29] transition-colors"
                 >
                   <div>
-                    <div className="text-sm font-semibold text-[#111413]">
+                    <div className="text-sm font-semibold text-[#171B19] dark:text-[#F2F4EF]">
                       #{ex.id} · {ex.listingTitle}
                     </div>
-                    <div className="text-xs text-[#5B635E]">
-                      {ex.agreedQty} {ex.unit} · Pickup: {formatDateTime(ex.pickupSlot)}
+                    <div className="text-xs text-[#737B76] dark:text-[#A8B2AA]">
+                      {t('buyerDashboard.reservedLabel')} {ex.agreedQty} {ex.unit} · {formatDateTime(ex.pickupSlot)}
                     </div>
                   </div>
                   <StatusBadge status={ex.status} />
@@ -132,15 +145,15 @@ export default function BuyerDashboard() {
         </div>
       </div>
 
-      <div className="mt-6 rounded-xl border border-[#E2E4DE] bg-white p-5 flex flex-wrap items-center justify-between gap-4">
+      <div className="mt-6 rounded-xl border border-[#E2E3DC] dark:border-[#2D3932] bg-white dark:bg-[#1B2520] p-5 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <strong className="text-sm">Scheduled / Active Pickups: {m.scheduledOrActivePickups ?? 0}</strong>
-          <div className="text-xs text-[#5B635E]">
-            Schedule collection slots and confirm receipt when material handover completes.
+          <strong className="text-sm">{t('buyerDashboard.exchangesTitle')}: {m.scheduledOrActivePickups ?? 0}</strong>
+          <div className="text-xs text-[#737B76] dark:text-[#A8B2AA]">
+            {t('buyerDashboard.subtitle')}
           </div>
         </div>
         <Button to="/exchanges" variant="dark" size="sm">
-          <ArrowLeftRight size={14} /> Go to Exchanges
+          <ArrowLeftRight size={14} /> {t('buyerDashboard.manageAll')}
         </Button>
       </div>
     </DashboardLayout>

@@ -8,12 +8,14 @@ import com.loopora.loopora_backend.entity.Material;
 import com.loopora.loopora_backend.entity.MaterialImage;
 import com.loopora.loopora_backend.entity.User;
 import com.loopora.loopora_backend.entity.enums.*;
+import com.loopora.loopora_backend.event.EmailDispatchRequestedEvent;
 import com.loopora.loopora_backend.exception.BusinessValidationException;
 import com.loopora.loopora_backend.exception.ConflictException;
 import com.loopora.loopora_backend.exception.ForbiddenOperationException;
 import com.loopora.loopora_backend.exception.ResourceNotFoundException;
 import com.loopora.loopora_backend.repository.*;
 import jakarta.persistence.criteria.Predicate;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -47,6 +49,7 @@ public class MaterialService {
     private final ListingFlagRepository listingFlagRepository;
     private final ExchangeRepository exchangeRepository;
     private final FileStorageService fileStorageService;
+    private final ApplicationEventPublisher eventPublisher;
 
     public MaterialService(
             MaterialRepository materialRepository,
@@ -54,13 +57,15 @@ public class MaterialService {
             BusinessProfileRepository businessProfileRepository,
             ListingFlagRepository listingFlagRepository,
             ExchangeRepository exchangeRepository,
-            FileStorageService fileStorageService) {
+            FileStorageService fileStorageService,
+            ApplicationEventPublisher eventPublisher) {
         this.materialRepository = materialRepository;
         this.userRepository = userRepository;
         this.businessProfileRepository = businessProfileRepository;
         this.listingFlagRepository = listingFlagRepository;
         this.exchangeRepository = exchangeRepository;
         this.fileStorageService = fileStorageService;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional
@@ -95,6 +100,19 @@ public class MaterialService {
         }
 
         material = materialRepository.save(material);
+        eventPublisher.publishEvent(new EmailDispatchRequestedEvent(
+                "LISTING_PUBLISHED",
+                supplier.getEmail(),
+                supplier.getName(),
+                supplier.getPreferredLanguage(),
+                "LISTING_PUBLISHED_" + material.getId(),
+                "Listing Published: " + material.getTitle(),
+                "Hello " + supplier.getName() + ",\n\n"
+                        + "Your reusable material listing \"" + material.getTitle() + "\" ("
+                        + material.getQuantity() + " " + material.getUnit() + ", " + material.getConditionGrade() + ") "
+                        + "is now active in MATLOOP.\nReference ID: MAT-" + material.getId(),
+                java.util.Map.of("listingId", String.valueOf(material.getId()), "title", material.getTitle())
+        ));
         return toResponse(material);
     }
 
@@ -312,6 +330,10 @@ public class MaterialService {
                 && req.availabilityEnd().isBefore(req.availabilityStart())) {
             throw new BusinessValidationException("Availability end date cannot be before availability start date");
         }
+        if ((req.pricingMode() == PricingMode.FIXED || req.pricingMode() == PricingMode.NEGOTIABLE)
+                && (req.unitPrice() == null || req.unitPrice().compareTo(BigDecimal.ZERO) <= 0)) {
+            throw new BusinessValidationException("Positive unit price is required for FIXED or NEGOTIABLE pricing mode");
+        }
     }
 
     private void applyFields(Material material, MaterialListingRequest req) {
@@ -330,6 +352,11 @@ public class MaterialService {
         material.setAvailabilityStart(req.availabilityStart());
         material.setAvailabilityEnd(req.availabilityEnd());
         material.setPickupTerms(req.pickupTerms().trim());
+        PricingMode mode = req.pricingMode() != null ? req.pricingMode() : PricingMode.FREE;
+        material.setPricingMode(mode);
+        material.setUnitPrice(mode == PricingMode.FREE ? null : req.unitPrice());
+        material.setCurrency(req.currency() != null && !req.currency().isBlank() ? req.currency().trim().toUpperCase(Locale.ROOT) : "INR");
+        material.setApproximateLocationOnly(req.approximateLocationOnly() == null ? Boolean.TRUE : req.approximateLocationOnly());
     }
 
     private String extractCityFallback(String location) {
@@ -357,6 +384,10 @@ public class MaterialService {
                 ? calculateDistanceKm(refLat, refLng, m.getLatitude(), m.getLongitude())
                 : null;
 
+        String publicLocationLabel = m.getCity() != null && !m.getCity().isBlank()
+                ? (m.getAreaCode() != null && !m.getAreaCode().isBlank() ? m.getCity() + " · Zone " + m.getAreaCode() : m.getCity())
+                : m.getLocation();
+
         return new MaterialResponse(
                 m.getId(),
                 m.getSupplier().getId(),
@@ -372,7 +403,8 @@ public class MaterialService {
                 m.getReservedQuantity(),
                 m.getUnit(),
                 m.getConditionGrade(),
-                m.getLocation(),
+                m.isApproximateLocationOnly() ? publicLocationLabel : m.getLocation(),
+                publicLocationLabel,
                 m.getCity(),
                 m.getAreaCode(),
                 m.getLatitude(),
@@ -381,6 +413,9 @@ public class MaterialService {
                 m.getAvailabilityStart(),
                 m.getAvailabilityEnd(),
                 m.getPickupTerms(),
+                m.getPricingMode(),
+                m.getUnitPrice(),
+                m.getCurrency(),
                 m.getStatus(),
                 imageList,
                 openFlags,

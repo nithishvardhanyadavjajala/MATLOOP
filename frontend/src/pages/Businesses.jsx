@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Factory,
   Wrench,
@@ -15,51 +16,37 @@ import PublicLayout from '../layouts/PublicLayout';
 import ScrollReveal from '../components/ScrollReveal';
 import Button from '../components/Button';
 
-const TARGET_ORGS = [
-  {
-    icon: Factory,
-    title: 'Manufacturers & Fabricators',
-    desc: 'Redirect CNC offcuts, excess sheet stock, and clean packaging runs to regional workshops before disposal.',
-  },
-  {
-    icon: Wrench,
-    title: 'Repair Businesses',
-    desc: 'Source grade-verified components, metal profiles, hardware, and enclosures at predictable specifications.',
-  },
-  {
-    icon: CalendarDays,
-    title: 'Event Organizers',
-    desc: 'Circulate modular aluminum trusses, acoustic partitions, signage frames, and booth fixtures after expos.',
-  },
-  {
-    icon: Users,
-    title: 'Community & Reuse Partners',
-    desc: 'Coordinate scheduled pickups for maker labs, vocational training studios, and local build collectives.',
-  },
-];
+const ORG_ICONS = [Factory, Wrench, CalendarDays, Users];
+const CAP_ICONS = [Layers, Lock, Truck, FileCheck2];
 
 export default function Businesses() {
+  const { t } = useTranslation();
+  const participants = t('businesses.participants', { returnObjects: true }) || [];
+  const supplierBenefits = t('businessesExtra.supplierBenefits', { returnObjects: true }) || [];
+  const buyerBenefits = t('businessesExtra.buyerBenefits', { returnObjects: true }) || [];
+  const capabilities = t('businessesExtra.capabilities', { returnObjects: true }) || [];
+
   return (
     <PublicLayout darkHero>
       {/* Enterprise Hero */}
-      <section className="bg-[#0B0D0C] text-white pt-32 pb-20 border-b border-white/10">
+      <section className="matloop-hero-gradient text-white pt-32 pb-20 border-b border-white/10">
         <div className="mx-auto max-w-7xl px-5 sm:px-8">
           <div className="max-w-3xl space-y-5">
-            <span className="font-mono-spec text-xs uppercase tracking-widest text-[#A3E635]">
-              MATLOOP FOR BUSINESSES
+            <span className="font-mono-spec text-xs uppercase tracking-widest text-[#A8E63A]">
+              {t('businesses.badge')}
             </span>
             <h1 className="font-display text-4xl sm:text-5xl font-extrabold tracking-tight leading-tight">
-              Operational clarity for industrial suppliers and reuse buyers.
+              {t('businesses.title')}
             </h1>
-            <p className="text-base sm:text-lg text-[#A8B0AA] leading-relaxed">
-              Designed for small manufacturers, repair workshops, event teams, and community organizations that need structured specifications, conflict-free quantity locking, and proof of handover.
+            <p className="text-base sm:text-lg text-[#D5DCD6] leading-relaxed">
+              {t('businesses.subtitle')}
             </p>
             <div className="pt-2 flex flex-wrap gap-3">
               <Button to="/register" variant="primary" size="lg">
-                Create Business Account <ArrowRight size={17} />
+                {t('businesses.cta')} <ArrowRight size={17} />
               </Button>
               <Button to="/marketplace" variant="ghost" size="lg">
-                Inspect Live Catalog
+                {t('businessesExtra.inspectCatalog')}
               </Button>
             </div>
           </div>
@@ -67,24 +54,24 @@ export default function Businesses() {
       </section>
 
       {/* Target Organization Profiles */}
-      <section className="py-20 bg-[#F7F7F4]">
+      <section className="py-20 bg-[#F5F2EC] dark:bg-[#151D1A]">
         <div className="mx-auto max-w-7xl px-5 sm:px-8">
           <ScrollReveal>
-            <h2 className="font-display text-3xl font-extrabold text-[#111413] mb-10">
-              Built for six core circular-economy participants
+            <h2 className="font-display text-3xl font-extrabold text-[#171B19] dark:text-[#F2F4EF] mb-10">
+              {t('businesses.participantsTitle')}
             </h2>
           </ScrollReveal>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-            {TARGET_ORGS.map((org, idx) => {
-              const Icon = org.icon;
+            {participants.map((org, idx) => {
+              const Icon = ORG_ICONS[idx % ORG_ICONS.length];
               return (
                 <ScrollReveal key={org.title} delay={idx * 0.06}>
-                  <div className="h-full rounded-xl border border-[#E2E4DE] bg-white p-6">
-                    <div className="w-10 h-10 rounded-lg bg-[#111413] text-[#A3E635] flex items-center justify-center mb-4">
+                  <div className="h-full rounded-xl border border-[#E2E3DC] dark:border-[#2D3932] bg-white dark:bg-[#1B2520] p-6">
+                    <div className="w-10 h-10 rounded-lg bg-[#234E4B] text-[#A8E63A] flex items-center justify-center mb-4">
                       <Icon size={19} />
                     </div>
-                    <h3 className="font-display text-base font-bold text-[#111413]">{org.title}</h3>
-                    <p className="text-xs sm:text-sm text-[#5B635E] mt-2 leading-relaxed">{org.desc}</p>
+                    <h3 className="font-display text-base font-bold text-[#171B19] dark:text-[#F2F4EF]">{org.title}</h3>
+                    <p className="text-xs sm:text-sm text-[#737B76] dark:text-[#A8B2AA] mt-2 leading-relaxed">{org.desc}</p>
                   </div>
                 </ScrollReveal>
               );
@@ -94,26 +81,21 @@ export default function Businesses() {
       </section>
 
       {/* Supplier vs Buyer Value Split */}
-      <section className="py-20 bg-white border-y border-[#E2E4DE]">
+      <section className="py-20 bg-white dark:bg-[#1B2520] border-y border-[#E2E3DC] dark:border-[#2D3932]">
         <div className="mx-auto max-w-7xl px-5 sm:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
             <ScrollReveal>
-              <div className="rounded-2xl border border-[#E2E4DE] bg-[#F7F7F4] p-8 h-full">
-                <span className="font-mono-spec text-xs uppercase tracking-widest text-[#16A34A] font-semibold">
-                  SUPPLIER BENEFITS
+              <div className="rounded-2xl border border-[#E2E3DC] dark:border-[#2D3932] bg-[#F5F2EC] dark:bg-[#151D1A] p-8 h-full">
+                <span className="font-mono-spec text-xs uppercase tracking-widest text-[#234E4B] dark:text-[#B5F36A] font-semibold">
+                  {t('businesses.supplierBenefitsTitle')}
                 </span>
-                <h3 className="font-display text-2xl font-bold text-[#111413] mt-2 mb-5">
-                  Publish surplus once. Coordinate pickups without inbox chaos.
+                <h3 className="font-display text-2xl font-bold text-[#171B19] dark:text-[#F2F4EF] mt-2 mb-5">
+                  {t('businessesExtra.supplierHeadline')}
                 </h3>
-                <ul className="space-y-3 text-sm text-[#2C332F]">
-                  {[
-                    'Structured condition grading (New Surplus, Like New, Good, Fair, Refurbished)',
-                    'Specify exact dimensions, composition, availability dates, and dock loading rules',
-                    'Counter-offer partial quantities while keeping negotiation history intact',
-                    'Automatic listing edit lock once stock is committed to an active exchange',
-                  ].map((item) => (
+                <ul className="space-y-3 text-sm text-[#4A524D] dark:text-[#D5DCD6]">
+                  {supplierBenefits.map((item) => (
                     <li key={item} className="flex items-start gap-2.5">
-                      <CheckCircle2 size={17} className="text-[#16A34A] shrink-0 mt-0.5" />
+                      <CheckCircle2 size={17} className="text-[#234E4B] dark:text-[#B5F36A] shrink-0 mt-0.5" />
                       <span>{item}</span>
                     </li>
                   ))}
@@ -122,22 +104,17 @@ export default function Businesses() {
             </ScrollReveal>
 
             <ScrollReveal delay={0.08}>
-              <div className="rounded-2xl border border-[#E2E4DE] bg-[#F7F7F4] p-8 h-full">
-                <span className="font-mono-spec text-xs uppercase tracking-widest text-[#16A34A] font-semibold">
-                  BUYER BENEFITS
+              <div className="rounded-2xl border border-[#E2E3DC] dark:border-[#2D3932] bg-[#F5F2EC] dark:bg-[#151D1A] p-8 h-full">
+                <span className="font-mono-spec text-xs uppercase tracking-widest text-[#234E4B] dark:text-[#B5F36A] font-semibold">
+                  {t('businesses.buyerBenefitsTitle')}
                 </span>
-                <h3 className="font-display text-2xl font-bold text-[#111413] mt-2 mb-5">
-                  Source verifiable lots with guaranteed stock reservation.
+                <h3 className="font-display text-2xl font-bold text-[#171B19] dark:text-[#F2F4EF] mt-2 mb-5">
+                  {t('businessesExtra.buyerHeadline')}
                 </h3>
-                <ul className="space-y-3 text-sm text-[#2C332F]">
-                  {[
-                    'Server-side filtering by category, grade, minimum quantity, and city',
-                    'Submit quote requests and pickup logistics proposals inline',
-                    'Atomic quantity reservation prevents another buyer from taking your accepted lot',
-                    'Two-party handover confirmation protects buyers if delivered counts differ',
-                  ].map((item) => (
+                <ul className="space-y-3 text-sm text-[#4A524D] dark:text-[#D5DCD6]">
+                  {buyerBenefits.map((item) => (
                     <li key={item} className="flex items-start gap-2.5">
-                      <CheckCircle2 size={17} className="text-[#16A34A] shrink-0 mt-0.5" />
+                      <CheckCircle2 size={17} className="text-[#234E4B] dark:text-[#B5F36A] shrink-0 mt-0.5" />
                       <span>{item}</span>
                     </li>
                   ))}
@@ -149,38 +126,17 @@ export default function Businesses() {
       </section>
 
       {/* Enterprise Capability Grid */}
-      <section className="py-20 bg-[#F7F7F4]">
+      <section className="py-20 bg-[#F5F2EC] dark:bg-[#151D1A]">
         <div className="mx-auto max-w-7xl px-5 sm:px-8">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
-            {[
-              {
-                icon: Layers,
-                title: 'Transparent Material Info',
-                desc: 'Unit, composition, dimensions, and availability windows are required fields—never vague free text.',
-              },
-              {
-                icon: Lock,
-                title: 'Negotiation & Reservation',
-                desc: 'Separate request negotiation from locked exchange stock using transactional MySQL row locks.',
-              },
-              {
-                icon: Truck,
-                title: 'Collection Coordination',
-                desc: 'Shared pickup slot scheduling, dock address confirmation, and gate pass notes.',
-              },
-              {
-                icon: FileCheck2,
-                title: 'Verified Handover',
-                desc: 'Both parties confirm actual handed-over quantities with optional uploaded receipt proofs.',
-              },
-            ].map((cap, idx) => {
-              const Icon = cap.icon;
+            {capabilities.map((cap, idx) => {
+              const Icon = CAP_ICONS[idx % CAP_ICONS.length];
               return (
                 <ScrollReveal key={cap.title} delay={idx * 0.06}>
-                  <div className="rounded-xl border border-[#E2E4DE] bg-white p-6 h-full">
-                    <Icon size={20} className="text-[#16A34A] mb-3" />
-                    <h4 className="font-display text-base font-bold text-[#111413]">{cap.title}</h4>
-                    <p className="text-xs sm:text-sm text-[#5B635E] mt-2 leading-relaxed">{cap.desc}</p>
+                  <div className="rounded-xl border border-[#E2E3DC] dark:border-[#2D3932] bg-white dark:bg-[#1B2520] p-6 h-full">
+                    <Icon size={20} className="text-[#234E4B] dark:text-[#B5F36A] mb-3" />
+                    <h4 className="font-display text-base font-bold text-[#171B19] dark:text-[#F2F4EF]">{cap.title}</h4>
+                    <p className="text-xs sm:text-sm text-[#737B76] dark:text-[#A8B2AA] mt-2 leading-relaxed">{cap.desc}</p>
                   </div>
                 </ScrollReveal>
               );
@@ -190,20 +146,20 @@ export default function Businesses() {
       </section>
 
       {/* Business CTA */}
-      <section className="py-20 bg-[#111413] text-white">
+      <section className="py-20 matloop-cta-gradient text-white">
         <div className="mx-auto max-w-4xl px-5 sm:px-8 text-center space-y-5">
           <h2 className="font-display text-3xl sm:text-4xl font-extrabold">
-            Onboard your organization in under two minutes.
+            {t('businessesExtra.finalTitle')}
           </h2>
-          <p className="text-sm sm:text-base text-[#A8B0AA]">
-            Register as a Supplier, Buyer, or Network Verifier—or sign in with the seeded demo workspace accounts.
+          <p className="text-sm sm:text-base text-[#D5DCD6]">
+            {t('businessesExtra.finalSubtitle')}
           </p>
           <div className="pt-2 flex flex-wrap justify-center gap-3">
             <Button to="/register" variant="primary" size="lg">
-              Register Organization <ArrowRight size={17} />
+              {t('businesses.cta')} <ArrowRight size={17} />
             </Button>
             <Button to="/login" variant="ghost" size="lg">
-              Open Demo Workspace
+              {t('businessesExtra.openDemo')}
             </Button>
           </div>
         </div>

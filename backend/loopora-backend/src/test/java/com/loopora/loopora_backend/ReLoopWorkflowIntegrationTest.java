@@ -6,6 +6,7 @@ import com.loopora.loopora_backend.entity.enums.*;
 import com.loopora.loopora_backend.exception.BusinessValidationException;
 import com.loopora.loopora_backend.exception.ConflictException;
 import com.loopora.loopora_backend.exception.ForbiddenOperationException;
+import com.loopora.loopora_backend.repository.UserRepository;
 import com.loopora.loopora_backend.service.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -33,6 +34,14 @@ class ReLoopWorkflowIntegrationTest {
     private ModerationAndVerificationService moderationService;
     @Autowired
     private ReportAndDashboardService reportService;
+    @Autowired
+    private UserRepository userRepository;
+
+    private void verifyUserForTest(Long userId) {
+        var u = userRepository.findById(userId).orElseThrow();
+        u.setEmailVerified(true);
+        userRepository.save(u);
+    }
 
     @Test
     void completeEndToEndWorkflowWithDiscrepancyAndVerification() {
@@ -46,7 +55,7 @@ class ReLoopWorkflowIntegrationTest {
         AuthResponse buyer2 = authService.register(new RegisterRequest(
                 "Test Buyer Two", "buy2@test.local", "Secret@123", UserRole.BUYER,
                 "MakerSpace", "Community", "7777777777", "Road 3", "Bengaluru", "560003"));
-        AuthResponse verifier = authService.register(new RegisterRequest(
+        AuthResponse verifier = authService.provisionVerifierForSetup(new RegisterRequest(
                 "Test Verifier", "ver1@test.local", "Secret@123", UserRole.NETWORK_VERIFIER,
                 "Trust Council", "Verifier", "6666666666", "HQ", "Bengaluru", "560001"));
 
@@ -54,6 +63,9 @@ class ReLoopWorkflowIntegrationTest {
         Long buyer1Id = buyer1.user().id();
         Long buyer2Id = buyer2.user().id();
         Long verifierId = verifier.user().id();
+        verifyUserForTest(supplierId);
+        verifyUserForTest(buyer1Id);
+        verifyUserForTest(buyer2Id);
 
         // 2. Negative test: Hazardous material blocked
         assertThrows(BusinessValidationException.class, () -> materialService.createListing(supplierId,
@@ -69,14 +81,15 @@ class ReLoopWorkflowIntegrationTest {
                         "Dry pine blocks from furniture line", "Kiln-dried pine", "300x100mm",
                         new BigDecimal("100.00"), "kg", ConditionGrade.NEW_SURPLUS,
                         "Peenya Dock 1, Bengaluru", "Bengaluru", "560058", null, null,
-                        LocalDate.now(), LocalDate.now().plusDays(20), "Mon-Fri dock pickup", List.of()));
+                        LocalDate.now(), LocalDate.now().plusDays(20), "Mon-Fri dock pickup", List.of(),
+                        com.loopora.loopora_backend.entity.enums.PricingMode.NEGOTIABLE, new BigDecimal("350.00"), "INR", true));
         assertEquals(new BigDecimal("100.00"), listing.availableQuantity());
 
         // 4. Buyer1 requests 70 kg, Buyer2 requests 60 kg (both <= 100 initially)
         ExchangeRequestResponse r1 = requestService.createRequest(buyer1Id, listing.id(),
-                new CreateExchangeRequestDto(new BigDecimal("70.00"), null, "Can pick up tomorrow", LocalDate.now().plusDays(1), "Need 70 kg"));
+                new CreateExchangeRequestDto(new BigDecimal("70.00"), null, "Can pick up tomorrow", LocalDate.now().plusDays(1), "Need 70 kg", com.loopora.loopora_backend.entity.enums.FulfillmentMode.LOCAL_COLLECTION));
         ExchangeRequestResponse r2 = requestService.createRequest(buyer2Id, listing.id(),
-                new CreateExchangeRequestDto(new BigDecimal("60.00"), null, "Need 60 kg", LocalDate.now().plusDays(2), "Need 60 kg"));
+                new CreateExchangeRequestDto(new BigDecimal("60.00"), null, "Need 60 kg", LocalDate.now().plusDays(2), "Need 60 kg", com.loopora.loopora_backend.entity.enums.FulfillmentMode.LOCAL_COLLECTION));
 
         // 5. Supplier counters Buyer1 at 65 kg -> Buyer1 accepts -> reserves 65 kg
         ExchangeRequestResponse r1Countered = requestService.handleAction(supplierId, r1.id(),
@@ -113,9 +126,21 @@ class ReLoopWorkflowIntegrationTest {
         assertEquals(ExchangeStatus.VERIFIED, verified.status());
         assertEquals(new BigDecimal("62.00"), verified.verifiedQty());
 
-        // 9. Circularity report counts verified qty (62.00) separately from listed (100.00)
+        // 9. Circularity report counts verified qty (62.00) separately from listed (100.00),
+        //    and a brand-new organization with zero activity gets zero metrics
         CircularityReportResponse report = reportService.getCircularityReport(null, null, MaterialCategory.WOOD);
         assertTrue(report.totalVerifiedQuantity().compareTo(new BigDecimal("62.00")) >= 0);
         assertTrue(report.totalListedQuantity().compareTo(new BigDecimal("100.00")) >= 0);
+
+        AuthResponse freshOrg = authService.register(new RegisterRequest(
+                "Fresh Org", "freshorg@test.local", "Secret@123", UserRole.BUYER,
+                "Fresh Plastics Co", "Buyer", null, null, "Bengaluru", "560001"));
+        CircularityReportResponse zeroReport = reportService.getCircularityReport(
+                null, null, null, null, freshOrg.user().id(), UserRole.BUYER);
+        assertEquals(0, zeroReport.totalListings());
+        assertEquals(BigDecimal.ZERO, zeroReport.totalListedQuantity());
+        assertEquals(BigDecimal.ZERO, zeroReport.totalRequestedQuantity());
+        assertEquals(BigDecimal.ZERO, zeroReport.totalVerifiedQuantity());
+        assertEquals(0, zeroReport.totalExchanges());
     }
 }

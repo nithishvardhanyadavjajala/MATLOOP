@@ -2,6 +2,7 @@ package com.loopora.loopora_backend.controller;
 
 import com.loopora.loopora_backend.dto.response.CircularityReportResponse;
 import com.loopora.loopora_backend.dto.response.DashboardSummaryResponse;
+import com.loopora.loopora_backend.entity.enums.ExchangeStatus;
 import com.loopora.loopora_backend.entity.enums.MaterialCategory;
 import com.loopora.loopora_backend.security.SecurityUtils;
 import com.loopora.loopora_backend.security.UserPrincipal;
@@ -32,8 +33,11 @@ public class ReportController {
     public ResponseEntity<CircularityReportResponse> getCircularityReport(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
-            @RequestParam(required = false) MaterialCategory category) {
-        return ResponseEntity.ok(reportService.getCircularityReport(startDate, endDate, category));
+            @RequestParam(required = false) MaterialCategory category,
+            @RequestParam(required = false) ExchangeStatus status) {
+        UserPrincipal current = securityUtils.getCurrentUser();
+        return ResponseEntity.ok(reportService.getCircularityReport(
+                startDate, endDate, category, status, current.getId(), current.getRole()));
     }
 
     @GetMapping("/reports/circularity/export")
@@ -42,11 +46,28 @@ public class ReportController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
             @RequestParam(required = false) MaterialCategory category) {
-        byte[] csv = reportService.exportCircularityCsv(startDate, endDate, category);
+        UserPrincipal current = securityUtils.getCurrentUser();
+        byte[] csv = reportService.exportCircularityCsv(startDate, endDate, category, current.getId(), current.getRole());
         return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"reloop-circularity-report.csv\"")
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"matloop-circularity-report.csv\"")
                 .contentType(MediaType.parseMediaType("text/csv"))
                 .body(csv);
+    }
+
+    @GetMapping("/reports/circularity/export/pdf")
+    @PreAuthorize("hasAnyRole('SUPPLIER', 'BUYER', 'NETWORK_VERIFIER')")
+    public ResponseEntity<byte[]> exportCircularityPdf(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
+            @RequestParam(required = false) MaterialCategory category,
+            @RequestParam(required = false) ExchangeStatus status) {
+        UserPrincipal current = securityUtils.getCurrentUser();
+        byte[] pdf = reportService.exportCircularityPdf(
+                startDate, endDate, category, status, current.getId(), current.getRole());
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"matloop-circularity-report.pdf\"")
+                .contentType(MediaType.APPLICATION_PDF)
+                .body(pdf);
     }
 
     @GetMapping("/dashboard/summary")

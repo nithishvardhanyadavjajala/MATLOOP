@@ -2,6 +2,7 @@ package com.loopora.loopora_backend.dto.request;
 
 import com.loopora.loopora_backend.entity.enums.ConditionGrade;
 import com.loopora.loopora_backend.entity.enums.MaterialCategory;
+import com.loopora.loopora_backend.entity.enums.PricingMode;
 import jakarta.validation.constraints.*;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -22,6 +23,7 @@ public record MaterialListingRequest(
         @Size(max = 255)
         String composition,
 
+        @NotBlank(message = "Dimensions are required")
         @Size(max = 150)
         String dimensions,
 
@@ -57,5 +59,38 @@ public record MaterialListingRequest(
         @NotBlank(message = "Pickup terms are required")
         String pickupTerms,
 
-        List<String> imageUrls
-) {}
+        List<String> imageUrls,
+
+        PricingMode pricingMode,
+
+        @DecimalMin(value = "0.00", message = "Price cannot be negative")
+        BigDecimal unitPrice,
+
+        @Size(max = 10)
+        String currency,
+
+        Boolean approximateLocationOnly
+) {
+    public MaterialListingRequest(
+            String title,
+            MaterialCategory category,
+            String description,
+            String composition,
+            String dimensions,
+            BigDecimal quantity,
+            String unit,
+            ConditionGrade conditionGrade,
+            String location,
+            String city,
+            String areaCode,
+            Double latitude,
+            Double longitude,
+            LocalDate availabilityStart,
+            LocalDate availabilityEnd,
+            String pickupTerms,
+            List<String> imageUrls) {
+        this(title, category, description, composition, dimensions, quantity, unit, conditionGrade,
+                location, city, areaCode, latitude, longitude, availabilityStart, availabilityEnd,
+                pickupTerms, imageUrls, PricingMode.FREE, null, "INR", Boolean.TRUE);
+    }
+}

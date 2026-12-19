@@ -62,6 +62,18 @@ public class GlobalExceptionHandler {
                 .body(new ApiErrorResponse(401, "UNAUTHORIZED", "Invalid credentials or authentication required", request.getRequestURI()));
     }
 
+    @ExceptionHandler(EmailNotVerifiedException.class)
+    public ResponseEntity<ApiErrorResponse> handleEmailNotVerified(EmailNotVerifiedException ex, HttpServletRequest request) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(new ApiErrorResponse(403, "EMAIL_NOT_VERIFIED", ex.getMessage(), request.getRequestURI()));
+    }
+
+    @ExceptionHandler(TooManyRequestsException.class)
+    public ResponseEntity<ApiErrorResponse> handleTooManyRequests(TooManyRequestsException ex, HttpServletRequest request) {
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .body(new ApiErrorResponse(429, "TOO_MANY_REQUESTS", ex.getMessage(), request.getRequestURI()));
+    }
+
     @ExceptionHandler({ForbiddenOperationException.class, AccessDeniedException.class})
     public ResponseEntity<ApiErrorResponse> handleForbidden(Exception ex, HttpServletRequest request) {
         return ResponseEntity.status(HttpStatus.FORBIDDEN)

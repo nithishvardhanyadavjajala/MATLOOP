@@ -76,7 +76,7 @@ public class ExchangeController {
         UserPrincipal current = securityUtils.getCurrentUser();
         // Verify access first
         exchangeService.getExchangeById(current.getId(), current.getRole(), id);
-        FileStorageService.StoredFile stored = fileStorageService.storeProof(file);
+        FileStorageService.StoredFile stored = fileStorageService.storeProof(file, current.getId(), id);
         return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("proofUrl", stored.url()));
     }
 
@@ -86,6 +86,15 @@ public class ExchangeController {
             @PathVariable Long id,
             @Valid @RequestBody DisputeExchangeDto dto) {
         return ResponseEntity.ok(exchangeService.raiseDispute(securityUtils.getCurrentUser().getId(), id, dto));
+    }
+
+    @PostMapping("/{id}/cancel")
+    @PreAuthorize("hasAnyRole('SUPPLIER', 'BUYER')")
+    public ResponseEntity<ExchangeResponse> cancelExchange(
+            @PathVariable Long id,
+            @RequestBody(required = false) Map<String, String> body) {
+        String reason = body != null ? body.get("reason") : null;
+        return ResponseEntity.ok(exchangeService.cancelExchange(securityUtils.getCurrentUser().getId(), id, reason));
     }
 
     @PostMapping("/{id}/verify")
